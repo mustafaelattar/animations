@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DICOM Protocol (TCP Connection)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, technical explainer — same register as the API Gateway reference clip.
+   IDEA: a protocol "front door" — the DICOM upper-layer state machine as one tall pill of stages.
+   PICTURE: Modality (SCU) and PACS (SCP) joined by a dotted TCP line; PDUs travel as envelopes.
+   COLOUR and TYPE: black field, yellow title, thin grey outlines; yellow=request, green=accept, teal=data, coral=release. Inter + JetBrains Mono for UIDs.
+   LAYOUT: portrait poster (like the reference) with a player bar under it. */
+:root{color-scheme:dark;--bg:#000;--ink:#e9eaee;--dim:#7b808a;--line:#3a3e46;--y:#f5cf3a;--g:#7ed6a0;--t:#5fc8c0;--r:#f2907e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 12px 32px}
+svg#stage{display:block;width:100%;height:auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button{font:600 15px Inter,sans-serif;color:var(--ink);background:#15171b;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#5a5f69}
+button:focus-visible,input:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--y);color:var(--y)}
+#play{min-width:96px}
+input[type=range]{flex:1 1 200px;accent-color:var(--y);height:44px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+.note{color:var(--dim);font-size:13px;margin-top:12px}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+text{font-family:Inter,system-ui,sans-serif}
+.m{font-family:"JetBrains Mono",ui-monospace,monospace}
+</style>
+</head>
+<body>
+<main>
+<svg id="stage" viewBox="0 0 760 1450" role="img" aria-label="Animated diagram of the TCP connection under DICOM: three-way handshake, DICOM PDUs carried as TCP payload with acknowledgements, then the four-way close.">
+  <defs>
+    <clipPath id="netclip"><rect id="netrect" x="175" y="760" width="0" height="60"/></clipPath>
+    <clipPath id="sliceclip"><rect id="slicerect" x="644" y="700" width="62" height="0"/></clipPath>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+
+  <!-- Title -->
+  <text x="380" y="88" text-anchor="middle" font-size="72" font-weight="800" fill="#f5cf3a" letter-spacing="-1">DICOM Protocol</text>
+  <text x="380" y="134" text-anchor="middle" font-size="36" font-weight="700" fill="#f5cf3a">(TCP Connection)</text>
+  <text x="380" y="174" text-anchor="middle" font-size="18" font-weight="600" fill="#b9bcc4" letter-spacing="5">HANDSHAKE · CARRY · CLOSE</text>
+  <g transform="translate(0 34)">
+
+  <!-- Stage pill -->
+  <rect x="310" y="182" width="140" height="420" rx="26" fill="none" stroke="#6b707a" stroke-width="3"/>
+  <line x1="380" y1="300" x2="380" y2="340" stroke="#555" stroke-width="2" stroke-dasharray="2 6"/>
+  <line x1="380" y1="440" x2="380" y2="480" stroke="#555" stroke-width="2" stroke-dasharray="2 6"/>
+
+  <g id="st1" transform="translate(380 250)">
+    <circle r="50" fill="none" stroke="#2c2f35" stroke-width="4"/>
+    <circle class="arc" r="50" fill="none" stroke="#f5cf3a" stroke-width="4" stroke-linecap="round" transform="rotate(-90)" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+    <g class="ico" fill="none" stroke="#8a8f99" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-18 -8 H16 M8 -15 L16 -8 L8 -1"/><path d="M18 9 H-16 M-8 2 L-16 9 L-8 16"/>
+    </g>
+  </g>
+  <g id="st2" transform="translate(380 390)">
+    <circle r="50" fill="none" stroke="#2c2f35" stroke-width="4"/>
+    <circle class="arc" r="50" fill="none" stroke="#5fc8c0" stroke-width="4" stroke-linecap="round" transform="rotate(-90)" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+    <g class="ico" fill="none" stroke="#8a8f99" stroke-width="3.5" stroke-linecap="round">
+      <path d="M-17 -11 H17 M-17 0 H17 M-17 11 H17"/>
+    </g>
+  </g>
+  <g id="st3" transform="translate(380 530)">
+    <circle r="50" fill="none" stroke="#2c2f35" stroke-width="4"/>
+    <circle class="arc" r="50" fill="none" stroke="#f2907e" stroke-width="4" stroke-linecap="round" transform="rotate(-90)" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+    <g class="ico" fill="none" stroke="#8a8f99" stroke-width="3.5" stroke-linecap="round">
+      <path d="M-11 -12 A17 17 0 1 0 11 -12"/><path d="M0 -20 V0"/>
+    </g>
+  </g>
+
+  <text id="l1" x="288" y="257" text-anchor="end" font-size="22" font-weight="600" fill="#8a8f99">handshake</text>
+  <text id="l2" x="288" y="397" text-anchor="end" font-size="22" font-weight="600" fill="#8a8f99">carry</text>
+  <text id="l3" x="288" y="537" text-anchor="end" font-size="22" font-weight="600" fill="#8a8f99">close</text>
+  <text id="r1" x="474" y="244" font-size="15" fill="#5c616b">SYN · SYN-ACK · ACK</text>
+  <text id="r1b" x="474" y="266" font-size="15" fill="#5c616b">3 segments</text>
+  <text id="r2" x="474" y="384" font-size="15" fill="#5c616b">DICOM PDUs as payload</text>
+  <text id="r2b" x="474" y="406" font-size="15" fill="#5c616b">seq · ack · window</text>
+  <text id="r3" x="474" y="524" font-size="15" fill="#5c616b">FIN · ACK · FIN · ACK</text>
+  <text id="r3b" x="474" y="546" font-size="15" fill="#5c616b">then TIME-WAIT</text>
+
+  <!-- PDU badge -->
+  <rect id="badge" x="236" y="622" width="288" height="54" rx="14" fill="none" stroke="#7ed6a0" stroke-width="3"/>
+  <text id="badgeT" x="380" y="656" text-anchor="middle" font-size="20" font-weight="700" fill="#e9eaee" class="m">TCP CONNECT</text>
+
+  <text id="state" x="380" y="706" text-anchor="middle" font-size="15" class="m" fill="#7b808a"></text>
+  <!-- Modality (CT) -->
+  <g id="modality" fill="none" stroke="#b9bcc4" stroke-width="3.5">
+    <circle cx="105" cy="772" r="54"/>
+    <circle cx="105" cy="772" r="24"/>
+    <circle id="spin" cx="105" cy="772" r="39" stroke="#5c616b" stroke-width="2.5" stroke-dasharray="6 9"/>
+    <rect x="18" y="766" width="150" height="12" rx="4" fill="#000"/>
+    <path d="M78 826 L70 846 H140 L132 826"/>
+  </g>
+  <text x="105" y="886" text-anchor="middle" font-size="22" font-weight="600" fill="#c9ccd3">Modality</text>
+  <text x="105" y="910" text-anchor="middle" font-size="14" fill="#7b808a" class="m">client 10.0.0.21 *</text>
+
+  <!-- Network line -->
+  <line x1="175" y1="790" x2="590" y2="790" stroke="#2a2d33" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/>
+  <g clip-path="url(#netclip)"><line id="net" x1="175" y1="790" x2="590" y2="790" stroke="#9a9ea8" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/></g>
+  <circle id="jn" cx="592" cy="790" r="8" fill="#000" stroke="#9a9ea8" stroke-width="3"/>
+  <path d="M600 790 L612 748 M600 790 H612 M600 790 L612 832" stroke="#9a9ea8" stroke-width="2.5" stroke-dasharray="3 7" fill="none" stroke-linecap="round"/>
+  <text id="tcpL" x="382" y="840" text-anchor="middle" font-size="15" fill="#7b808a" class="m">TCP · port 104</text>
+
+  <!-- PACS -->
+  <g fill="none" stroke="#9a9ea8" stroke-width="3">
+    <rect x="614" y="730" width="122" height="36" rx="8"/>
+    <rect x="614" y="772" width="122" height="36" rx="8"/>
+    <rect x="614" y="814" width="122" height="36" rx="8"/>
+    <path d="M688 740 v16 M698 740 v16 M708 740 v16 M718 740 v16 M688 782 v16 M698 782 v16 M708 782 v16 M718 782 v16 M688 824 v16 M698 824 v16 M708 824 v16 M718 824 v16" stroke-width="2"/>
+  </g>
+  <circle class="led" cx="634" cy="748" r="6" fill="none" stroke="#7ed6a0" stroke-width="2.5"/>
+  <circle class="led" cx="634" cy="790" r="6" fill="none" stroke="#7ed6a0" stroke-width="2.5"/>
+  <circle class="led" cx="634" cy="832" r="6" fill="none" stroke="#7ed6a0" stroke-width="2.5"/>
+  <text x="675" y="886" text-anchor="middle" font-size="22" font-weight="600" fill="#c9ccd3">PACS</text>
+  <text x="675" y="910" text-anchor="middle" font-size="14" fill="#7b808a" class="m">server 10.0.0.50 *</text>
+
+  <circle id="rip1" cx="592" cy="790" r="10" fill="none" stroke="#5fc8c0" stroke-width="3" opacity="0"/>
+  <circle id="rip2" cx="105" cy="772" r="54" fill="none" stroke="#7ed6a0" stroke-width="3" opacity="0"/>
+  <text id="sliceL" x="675" y="700" text-anchor="middle" font-size="15" font-weight="600" class="m" fill="#5c616b"></text>
+  <text id="modL" x="105" y="700" text-anchor="middle" font-size="15" font-weight="600" class="m" fill="#7ed6a0"></text>
+  <!-- Packets -->
+  <g id="env" opacity="0">
+    <rect x="-28" y="-19" width="56" height="38" rx="6" fill="#0b0d0f" stroke-width="3.5"/>
+    <path d="M-26 -16 L0 4 L26 -16" fill="none" stroke-width="3.5" stroke-linejoin="round"/>
+    <text id="envT" y="-30" text-anchor="middle" font-size="15" font-weight="700" class="m"></text>
+  </g>
+  <g id="frags"></g>
+
+  <!-- Detail card -->
+  <rect x="36" y="940" width="688" height="404" rx="16" fill="#0b0c0e" stroke="#26292e" stroke-width="2"/>
+  <text id="cT" x="62" y="980" font-size="22" font-weight="700" class="m" fill="#f5cf3a"></text>
+  <text id="cH" x="698" y="980" text-anchor="end" font-size="15" class="m" fill="#7b808a"></text>
+  <text id="cD" x="62" y="1008" font-size="16" fill="#b9bcc4"></text>
+  <g id="bytes"></g>
+  <g id="rows"></g>
+  </g>
+  <g id="credit">
+    <line x1="230" y1="1404" x2="530" y2="1404" stroke="#26292e" stroke-width="2"/>
+    <text x="380" y="1434" text-anchor="middle" font-size="18"><tspan font-weight="700" fill="#e9eaee">Mustafa Elattar</tspan><tspan fill="#5c616b">  ·  </tspan><tspan class="m" font-weight="600" fill="#f5cf3a">animations.melattar.com</tspan></text>
+  </g>
+</svg>
+
+<div class="bar">
+  <button id="play" type="button" aria-label="Pause">❚❚ Pause</button>
+  <input id="scrub" type="range" min="0" max="39.6" step="0.01" value="0" aria-label="Timeline">
+  <button id="sp" type="button" aria-label="Playback speed">1×</button>
+</div>
+<div class="bar chips">
+  <button type="button" data-t="1.0">SYN</button>
+  <button type="button" data-t="3.0">SYN-ACK</button>
+  <button type="button" data-t="5.0">ACK</button>
+  <button type="button" data-t="7.2">Data segment</button>
+  <button type="button" data-t="10.6">DICOM session</button>
+  <button type="button" data-t="13.0">FIN close</button>
+</div>
+<h2 style="font-size:17px;margin:22px 0 8px">Message log</h2>
+<ol id="log" class="mono" style="list-style:none;margin:0;padding:0;font-size:14px;line-height:1.5"></ol>
+<p class="note">Flags, ports 104/2762, header layout and the state names are standard TCP; IP addresses, ephemeral port, sequence numbers and payload size (marked *) are sample values; real initial sequence numbers are random 32-bit values. Space toggles play.</p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const K=1.8,T=22,L=200,R=560,Y=790;
+const C={y:'#f5cf3a',g:'#7ed6a0',t:'#5fc8c0',r:'#f2907e',dim:'#8a8f99',dark:'#5c616b',ink:'#e9eaee'};
+const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const ease=p=>p<.5?2*p*p:1-((-2*p+2)**2)/2;
+const D=1.5;
+const msgs=[
+ {s:1.0,dir:1,c:C.y,n:'SYN'},{s:3.0,dir:-1,c:C.g,n:'SYN-ACK'},{s:5.0,dir:1,c:C.y,n:'ACK'},
+ {s:7.2,dir:1,c:C.t,n:'PSH,ACK'},{s:9.0,dir:-1,c:C.g,n:'ACK'},
+ {s:13.0,dir:1,c:C.r,n:'FIN'},{s:14.8,dir:-1,c:C.r,n:'ACK'},{s:16.6,dir:-1,c:C.r,n:'FIN'},{s:18.4,dir:1,c:C.r,n:'ACK'}];
+const streams=Array.from({length:7},(_,i)=>({s:10.6+i*.3,dir:i%2?-1:1,c:i%2?C.g:C.t}));
+const SD=1.0;
+const TCPH=[['src port',1.3],['dst port',1.3],['seq',1],['ack',1],['flags',1],['window',1.1],['csum',.9],['urg',.7],['options',1.2]];
+const cards=[
+ {s:0,name:'LISTEN',hex:'socket setup',c:C.dim,desc:'The PACS waits on its port; the modality is about to connect.',bl:'',bytes:[],
+  rows:[['Server','bind + listen on port 104'],['Client','ephemeral port 50214 *'],['Connection ID','4-tuple: src IP:port ⇄ dst IP:port'],['Client IP','10.0.0.21 *'],['Server IP','10.0.0.50 *'],['Secure DICOM','TLS, usually port 2762']]},
+ {s:1.0,name:'SYN',hex:'flags 0x002',c:C.y,desc:'Step 1: "I want to talk. My byte numbering starts at 1000."',bl:'TCP header (20 B + options)',bytes:TCPH,hi:4,
+  rows:[['Src port','50214 *'],['Dst port','104'],['Seq','1000 * (initial sequence number)'],['Ack','none yet'],['Flags','SYN'],['Window','64240 bytes'],['Options','MSS 1460 · window scale · SACK ok']]},
+ {s:3.0,name:'SYN-ACK',hex:'flags 0x012',c:C.g,desc:'Step 2: "Heard you (ack 1001). My numbering starts at 5000."',bl:'TCP header (20 B + options)',bytes:TCPH,hi:4,
+  rows:[['Src port','104'],['Dst port','50214 *'],['Seq','5000 *'],['Ack','1001 = client seq + 1'],['Flags','SYN + ACK'],['Window','65160 bytes'],['Options','MSS 1460 · SACK ok'],['Nobody listening?','RST → "connection refused"'],['No answer?','SYN retried, then timeout']]},
+ {s:5.0,name:'ACK',hex:'flags 0x010',c:C.y,desc:'Step 3: "Heard you too (ack 5001)." Both sides are now ESTABLISHED.',bl:'TCP header (20 B)',bytes:TCPH,hi:3,
+  rows:[['Seq','1001'],['Ack','5001 = server seq + 1'],['Flags','ACK'],['Payload','0 bytes'],['Cost','about 1 round trip before data flows'],['Next','DICOM sends A-ASSOCIATE-RQ']]},
+ {s:7.2,name:'DATA SEGMENT',hex:'flags PSH+ACK',c:C.t,desc:'A DICOM PDU rides as TCP payload; TCP does not care what is inside.',bl:'Encapsulation on the wire',bytes:[['Ethernet 14 B',1.2],['IPv4 20 B',1.1],['TCP 20 B',1.1],['DICOM PDU = payload',2.6]],hi:3,
+  rows:[['Seq','1001'],['Ack','5001'],['Payload','A-ASSOCIATE-RQ · 230 bytes *'],['Next seq','1231 = 1001 + 230'],['Big PDUs','split into ≤ MSS (1460 B) segments'],['Byte stream','PDU edges ≠ segment edges'],['Reassembly','DICOM reads 6-byte PDU header, then length']]},
+ {s:9.0,name:'ACK',hex:'flags 0x010',c:C.g,desc:'The PACS confirms every byte up to 1230 arrived safely.',bl:'TCP header (20 B)',bytes:TCPH,hi:3,
+  rows:[['Ack','1231 = next byte expected'],['Window','65160 (flow control)'],['Lost segment','resent after timeout (RTO)'],['Out of order','reordered by seq number'],['Duplicate ACKs','trigger fast retransmit']]},
+ {s:10.6,name:'DICOM SESSION',hex:'both directions',c:C.t,desc:'Every DICOM PDU, in both directions, travels and is acknowledged this way.',bl:'',bytes:[],
+  rows:[['Associate','A-ASSOCIATE-RQ / AC / RJ'],['Services','P-DATA-TF: C-ECHO, C-STORE, C-FIND, C-MOVE…'],['Release','A-RELEASE-RQ / RP'],['Abort','A-ABORT'],['Idle link','TCP keep-alive (optional)'],['One rule','one association per TCP connection']]},
+ {s:13.0,name:'FIN',hex:'flags 0x011',c:C.r,desc:'After A-RELEASE-RP, the modality closes its side: "no more data from me."',bl:'TCP header (20 B)',bytes:TCPH,hi:4,
+  rows:[['Flags','FIN + ACK'],['Seq','1580 *'],['Ack','5412 *'],['Client','FIN-WAIT-1'],['Meaning','can still receive, will not send']]},
+ {s:14.8,name:'ACK',hex:'flags 0x010',c:C.r,desc:'The PACS acknowledges the FIN; it may still finish sending.',bl:'TCP header (20 B)',bytes:TCPH,hi:3,
+  rows:[['Ack','1581 = FIN seq + 1'],['Server','CLOSE-WAIT'],['Client','FIN-WAIT-2 (half-closed)']]},
+ {s:16.6,name:'FIN',hex:'flags 0x011',c:C.r,desc:'The PACS closes its side too.',bl:'TCP header (20 B)',bytes:TCPH,hi:4,
+  rows:[['Flags','FIN + ACK'],['Seq','5412 *'],['Server','LAST-ACK']]},
+ {s:18.4,name:'ACK',hex:'flags 0x010',c:C.r,desc:'Final acknowledgement. The client waits before forgetting the connection.',bl:'TCP header (20 B)',bytes:TCPH,hi:3,
+  rows:[['Ack','5413'],['Client','TIME-WAIT (2 × MSL)'],['Why wait','stray old segments cannot hit a new connection'],['Server','CLOSED']]},
+ {s:20.0,name:'CLOSED',hex:'idle',c:C.g,desc:'Connection gone; the PACS keeps listening on port 104 for the next one.',bl:'',bytes:[],
+  rows:[['Opening','3 segments: SYN, SYN-ACK, ACK'],['Closing','4 segments: FIN, ACK, FIN, ACK'],['Reliability','seq numbers + ACKs + retransmission'],['Errors','RST resets a connection at once'],['Loop','restarts']]}];
+const logEv=[
+ [0,'·','LISTEN','PACS listening on :104'],
+ [1.0,'→','SYN','seq 1000'],[3.0,'←','SYN-ACK','seq 5000 · ack 1001'],[5.0,'→','ACK','ack 5001 · ESTABLISHED'],
+ [7.2,'→','PSH,ACK','230 B payload: A-ASSOCIATE-RQ'],[9.0,'←','ACK','ack 1231'],
+ [10.6,'⇄','DICOM session','PDUs + ACKs both ways'],
+ [13.0,'→','FIN','client done sending'],[14.8,'←','ACK','ack 1581'],[16.6,'←','FIN','server done sending'],[18.4,'→','ACK','client TIME-WAIT'],
+ [20.0,'✓','CLOSED','PACS back to LISTEN']];
+const cliSt=[[0,'CLOSED'],[1.0,'SYN-SENT'],[4.5,'ESTABLISHED'],[13.0,'FIN-WAIT-1'],[16.3,'FIN-WAIT-2'],[18.1,'TIME-WAIT'],[20.0,'CLOSED']];
+const srvSt=[[0,'LISTEN'],[2.5,'SYN-RCVD'],[6.5,'ESTABLISHED'],[14.5,'CLOSE-WAIT'],[16.6,'LAST-ACK'],[19.9,'CLOSED'],[20.6,'LISTEN']];
+const at=(arr,t)=>{let v=arr[0][1];for(const [s,n] of arr)if(t>=s)v=n;return v};
+const stCol=n=>n==='ESTABLISHED'?C.g:n==='CLOSED'||n==='LISTEN'?C.dim:n.startsWith('SYN')?C.y:C.r;
+
+const fg=$('frags');
+streams.forEach(sx=>{const r=document.createElementNS(NS,'rect');r.setAttribute('width',20);r.setAttribute('height',14);r.setAttribute('rx',3);r.setAttribute('fill',sx.c);r.setAttribute('opacity',0);fg.appendChild(r)});
+const fr=[...fg.children];
+const rowsG=$('rows');const rowEls=[];
+for(let i=0;i<9;i++){
+  const k=document.createElementNS(NS,'text'),v=document.createElementNS(NS,'text');
+  const y=1124+i*24.5;
+  k.setAttribute('x',62);k.setAttribute('y',y);k.setAttribute('font-size',15);k.setAttribute('fill','#7b808a');
+  v.setAttribute('x',236);v.setAttribute('y',y);v.setAttribute('font-size',15.5);v.setAttribute('fill',C.ink);v.setAttribute('class','m');
+  rowsG.append(k,v);rowEls.push([k,v]);
+}
+const env=$('env'),envR=env.children[0],envP=env.children[1],envT=$('envT');
+const leds=[...document.querySelectorAll('.led')];
+const arrivals=[...msgs.filter(m=>m.dir===1).map(m=>m.s+D),...streams.filter(x=>x.dir===1).map(x=>x.s+SD)];
+let lastCard=-1,lastLog=-1;
+
+function render(pt){const t=pt/K;
+  const est=cl((t-1)/5.5),closing=cl((t-13)/7);
+  $('netrect').setAttribute('width',(415*ease(est)).toFixed(1));
+  $('net').setAttribute('opacity',(1-closing*.8).toFixed(2));
+  $('net').setAttribute('stroke',t>=6.5&&t<13?C.g:'#9a9ea8');
+  $('tcpL').textContent=t<1?'port 104 · listening':t<6.5?'TCP · opening':t<13?'TCP · ESTABLISHED':t<20?'TCP · closing':'TCP · closed';
+  $('spin').setAttribute('transform',`rotate(${(t*40).toFixed(1)} 105 772)`);
+  $('spin').setAttribute('stroke',t>=4.5&&t<20?'#7b808a':'#3a3e46');
+  const cs=at(cliSt,t),ss=at(srvSt,t);
+  $('modL').textContent=cs;$('modL').setAttribute('fill',stCol(cs));
+  $('sliceL').textContent=ss;$('sliceL').setAttribute('fill',stCol(ss));
+  $('state').textContent=t<1?'waiting for a client':'10.0.0.21:50214 * ⇄ 10.0.0.50:104 *';
+
+  const p1=cl((t-1)/5.5),p2=cl((t-7.2)/(13-7.2)),p3=cl((t-13)/(19.9-13));
+  const act=t<7.2?1:t<13?2:t<20?3:0;
+  const cols=[C.y,C.t,C.r];
+  [p1,p2,p3].forEach((p,i)=>{
+    const n=i+1,on=act===n,done=p>=1,g=$('st'+n),arc=g.querySelector('.arc');
+    arc.setAttribute('stroke-dashoffset',(314.16*(1-p)).toFixed(1));arc.setAttribute('stroke',done?C.g:cols[i]);
+    g.querySelector('.ico').setAttribute('stroke',on?cols[i]:done?C.g:C.dim);
+    $('l'+n).setAttribute('fill',on?cols[i]:done?'#c9ccd3':C.dim);
+    $('r'+n).setAttribute('fill',on?'#c9ccd3':C.dark);$('r'+n+'b').setAttribute('fill',on?'#c9ccd3':C.dark);
+    g.setAttribute('filter',on?'url(#glow)':'');
+  });
+
+  let shown=false;
+  for(const m of msgs){const p=(t-m.s)/D;
+    if(p>=0&&p<=1){const e=ease(p),x=m.dir>0?L+(R-L)*e:R-(R-L)*e;
+      env.setAttribute('transform',`translate(${x.toFixed(1)} ${Y})`);
+      env.setAttribute('opacity',(cl(p*6)*cl((1-p)*6)).toFixed(2));
+      envR.setAttribute('stroke',m.c);envP.setAttribute('stroke',m.c);envT.setAttribute('fill',m.c);envT.textContent=m.n;
+      shown=true;break}}
+  if(!shown)env.setAttribute('opacity',0);
+  fr.forEach((r,i)=>{const x0=streams[i],p=(t-x0.s)/SD;
+    if(p>=0&&p<=1){const e=ease(p),x=(x0.dir>0?L+(R-L)*e:R-(R-L)*e)-10;
+      r.setAttribute('x',x.toFixed(1));r.setAttribute('y',Y-7+(x0.dir>0?-9:9));r.setAttribute('opacity',(cl(p*6)*cl((1-p)*6)).toFixed(2))}
+    else r.setAttribute('opacity',0)});
+
+  const e1=cl((t-2.5)/1.2),e2=cl((t-6.5)/1.4);
+  const r1=$('rip1'),r2=$('rip2');
+  r1.setAttribute('r',(10+70*e1).toFixed(1));r1.setAttribute('opacity',(e1>0&&e1<1?1-e1:0).toFixed(2));r1.setAttribute('stroke',C.y);
+  r2.setAttribute('r',(54+50*e2).toFixed(1));r2.setAttribute('opacity',(e2>0&&e2<1?1-e2:0).toFixed(2));
+
+  leds.forEach(l=>l.setAttribute('fill','none'));
+  arrivals.forEach((a,i)=>{if(t>=a&&t<a+.35)leds[i%3].setAttribute('fill',C.g)});
+
+  let ci=0;cards.forEach((c,i)=>{if(t>=c.s)ci=i});
+  const cd=cards[ci];
+  if(ci!==lastCard){lastCard=ci;
+    $('cT').textContent=cd.name;$('cT').setAttribute('fill',cd.c);
+    $('cH').textContent=cd.hex;$('cD').textContent=cd.desc;
+    rowEls.forEach(([k,v],i)=>{const r=cd.rows[i];k.textContent=r?r[0]:'';v.textContent=r?r[1]:''});
+    const bg=$('bytes');bg.textContent='';
+    if(cd.bytes.length){const lab=document.createElementNS(NS,'text');lab.setAttribute('x',62);lab.setAttribute('y',1038);lab.setAttribute('font-size',13);lab.setAttribute('fill','#7b808a');lab.textContent=cd.bl;bg.appendChild(lab)}
+    const tot=cd.bytes.reduce((a,b)=>a+b[1],0);let bx=62;
+    cd.bytes.forEach(([n,w],i)=>{const W=636*w/tot,r=document.createElementNS(NS,'rect'),tx=document.createElementNS(NS,'text'),hi=i===cd.hi;
+      r.setAttribute('x',bx+1);r.setAttribute('y',1048);r.setAttribute('width',W-2);r.setAttribute('height',38);r.setAttribute('rx',5);
+      r.setAttribute('fill',hi?cd.c:'#15171b');r.setAttribute('stroke',cd.c);r.setAttribute('stroke-opacity',.55);
+      tx.setAttribute('x',bx+W/2);tx.setAttribute('y',1072);tx.setAttribute('text-anchor','middle');tx.setAttribute('font-size',13);tx.setAttribute('class','m');
+      tx.setAttribute('fill',hi?'#000':'#c9ccd3');tx.textContent=n;bg.append(r,tx);bx+=W});
+    $('badgeT').textContent=cd.name;$('badge').setAttribute('stroke',cd.c);
+  }
+  const nLog=logEv.filter(e=>t>=e[0]).length;
+  if(nLog!==lastLog){lastLog=nLog;const lg=$('log');lg.textContent='';
+    logEv.slice(0,nLog).forEach((e,i)=>{const li=document.createElement('li');li.style.cssText='display:flex;gap:10px;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid #1d2024;color:'+(i===nLog-1?'#e9eaee':'#7b808a');
+      const a=document.createElement('span');a.style.cssText='width:1.2em;color:'+(i===nLog-1?'#f5cf3a':'inherit');a.textContent=e[1];
+      const b=document.createElement('span');b.style.cssText='min-width:11em;font-weight:600';b.textContent=e[2];
+      const c=document.createElement('span');c.textContent=e[3];li.append(a,b,c);lg.appendChild(li)})}
+  rowEls.forEach(([k,v],i)=>{const o=cl((t-cd.s-.15-i*.12)/.25).toFixed(2);k.setAttribute('opacity',o);v.setAttribute('opacity',o)});
+}
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let t=reduce?6*K:0,playing=!reduce,speed=1,last=performance.now();
+const play=$('play'),scrub=$('scrub'),sp=$('sp');
+function setPlay(v){playing=v;play.textContent=v?'❚❚ Pause':'▶ Play';play.setAttribute('aria-label',v?'Pause':'Play')}
+setPlay(playing);
+play.addEventListener('click',()=>setPlay(!playing));
+scrub.addEventListener('input',()=>{t=+scrub.value;render(t)});
+sp.addEventListener('click',()=>{speed=speed===1?2:speed===2?.5:1;sp.textContent=speed+'×'});
+document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{t=+b.dataset.t*K;render(t);scrub.value=t}));
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='INPUT'){e.preventDefault();setPlay(!playing)}});
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){t+=dt*speed;if(t>T*K)t=0;scrub.value=t;render(t)}
+  requestAnimationFrame(loop)}
+render(t);scrub.value=t;requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

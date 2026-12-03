@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CT Imaging Explained</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm technical explainer, same series as the X-ray and DICOM clips.
+   IDEA: the gantry turns, the sinogram grows, and the slice is rebuilt from it in front of you.
+   PICTURE: rotating tube + curved detector around a chest cross-section; live sinogram, back-projection and FBP computed in the page.
+   COLOUR and TYPE: black field; yellow = X-rays/active, coral = blur/filter, green = sharp/done, teal = data. Inter + JetBrains Mono.
+   LAYOUT: gantry + projection profile left, sinogram + slice + HU scale right, detail card below, credit footer. */
+:root{color-scheme:dark;--bg:#000;--ink:#e9eaee;--dim:#7b808a;--line:#3a3e46;--y:#f5cf3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 12px 32px}
+svg#stage{display:block;width:100%;height:auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button{font:600 15px Inter,sans-serif;color:var(--ink);background:#15171b;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#5a5f69}
+button:focus-visible,input:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+#play{min-width:96px}
+input[type=range]{flex:1 1 200px;accent-color:var(--y);height:44px}
+.note{color:var(--dim);font-size:13px;margin-top:12px}
+text{font-family:Inter,system-ui,sans-serif}
+.m{font-family:"JetBrains Mono",ui-monospace,monospace}
+</style>
+</head>
+<body>
+<main>
+<svg id="stage" viewBox="0 0 760 1266" role="img" aria-label="Animated diagram of CT imaging: rotating X-ray tube and detector record projections into a sinogram, which is reconstructed by back-projection and filtered back-projection, shown in Hounsfield units with different windows, then stored as a DICOM CT series.">
+  <defs>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <clipPath id="sinoClip"><rect id="sinoR" x="432" y="214" width="240" height="0"/></clipPath>
+    <linearGradient id="fanG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5cf3a" stop-opacity=".28"/><stop offset="1" stop-color="#f5cf3a" stop-opacity=".05"/></linearGradient>
+    <linearGradient id="huG" x1="0" x2="1"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>
+  </defs>
+
+  <text x="380" y="86" text-anchor="middle" font-size="72" font-weight="800" fill="#f5cf3a" letter-spacing="-1">CT Imaging</text>
+  <text x="380" y="132" text-anchor="middle" font-size="34" font-weight="700" fill="#f5cf3a">(Computed Tomography)</text>
+  <text x="380" y="172" text-anchor="middle" font-size="16" font-weight="600" fill="#b9bcc4" letter-spacing="4">ROTATE · PROJECT · RECONSTRUCT · WINDOW</text>
+
+  <!-- gantry -->
+  <path d="M40 425 a175 175 0 1 0 350 0 a175 175 0 1 0 -350 0 Z M90 425 a125 125 0 1 1 250 0 a125 125 0 1 1 -250 0 Z" fill="#0b0c0e" fill-rule="evenodd" stroke="#6b707a" stroke-width="3"/>
+  <text x="215" y="243" text-anchor="middle" font-size="12" fill="#7b808a">gantry</text>
+  <g id="patient"></g>
+  <polygon id="fan" fill="url(#fanG)" opacity="0"/>
+  <g id="dets"></g>
+  <g id="tube">
+    <rect x="-20" y="-13" width="40" height="26" rx="6" fill="#2a2d33" stroke="#f5cf3a" stroke-width="2.5"/>
+    <circle cx="0" cy="12" r="4" fill="#f5cf3a" filter="url(#glow)"/>
+  </g>
+  <text id="angL" x="215" y="626" text-anchor="middle" font-size="14" font-weight="700" class="m" fill="#7b808a"></text>
+
+  <!-- projection profile -->
+  <line id="base2" x1="55" y1="690" x2="375" y2="690" stroke="#3a3e46" stroke-width="1.5" stroke-dasharray="4 5" opacity="0"/>
+  <line x1="55" y1="740" x2="375" y2="740" stroke="#3a3e46" stroke-width="2"/>
+  <path id="prof" fill="none" stroke="#7ed6a0" stroke-width="2.5" stroke-linejoin="round"/>
+  <path id="prof2" fill="none" stroke="#f2907e" stroke-width="2.5" stroke-linejoin="round"/>
+  <text id="profL" x="55" y="648" font-size="13" fill="#7b808a"></text>
+  <text id="profF" x="375" y="762" text-anchor="end" font-size="13" class="m" fill="#7b808a"></text>
+
+  <!-- sinogram -->
+  <text x="432" y="206" font-size="13" fill="#7b808a">sinogram · angle ↓ × detector →</text>
+  <rect x="432" y="214" width="240" height="180" rx="4" fill="#08090a" stroke="#3a3e46" stroke-width="2"/>
+  <g clip-path="url(#sinoClip)"><image id="sino" x="432" y="214" width="240" height="180" preserveAspectRatio="none"/></g>
+  <line id="sinoLine" x1="432" x2="672" stroke="#f5cf3a" stroke-width="2" opacity="0"/>
+  <path id="sine" fill="none" stroke="#f2907e" stroke-width="2.5" opacity="0"/>
+
+  <!-- slice -->
+  <text id="sliceL" x="432" y="414" font-size="13" fill="#7b808a">reconstructed slice</text>
+  <g id="stack" opacity="0">
+    <rect x="456" y="398" width="240" height="240" rx="6" fill="#0d0e10" stroke="#3a3e46" stroke-width="2"/>
+    <rect x="448" y="406" width="240" height="240" rx="6" fill="#0d0e10" stroke="#3a3e46" stroke-width="2"/>
+    <rect x="440" y="414" width="240" height="240" rx="6" fill="#0d0e10" stroke="#3a3e46" stroke-width="2"/>
+  </g>
+  <rect x="432" y="422" width="240" height="240" rx="6" fill="#08090a" stroke="#3a3e46" stroke-width="2"/>
+  <text id="noimg" x="552" y="546" text-anchor="middle" font-size="14" fill="#5c616b">no image yet: only projections</text>
+  <image id="slice" x="432" y="422" width="240" height="240" preserveAspectRatio="none" opacity="0"/>
+  <rect id="frame" x="432" y="422" width="240" height="240" rx="6" fill="none" stroke="#3a3e46" stroke-width="2"/>
+  <text id="cnt" x="664" y="654" text-anchor="end" font-size="12" class="m" fill="#f5cf3a"></text>
+  <g id="ov" font-size="12" class="m" fill="#e9eaee" opacity="0">
+    <text x="440" y="438">HASSAN^MONA *</text><text x="664" y="438" text-anchor="end">CT CHEST</text>
+    <text x="440" y="654">2.5 mm *</text><text x="664" y="654" text-anchor="end">142 / 310 *</text>
+  </g>
+  <g id="pacs" opacity="0" fill="none" stroke="#9a9ea8" stroke-width="2">
+    <rect x="696" y="500" width="50" height="16" rx="4"/><rect x="696" y="520" width="50" height="16" rx="4"/><rect x="696" y="540" width="50" height="16" rx="4"/>
+    <text x="721" y="574" text-anchor="middle" font-size="13" fill="#c9ccd3" stroke="none" font-weight="600">PACS</text>
+  </g>
+  <g id="envs"></g>
+
+  <!-- HU scale -->
+  <g id="hu" opacity="0">
+    <rect x="440" y="700" width="280" height="16" fill="url(#huG)" rx="2"/>
+    <rect id="win" x="440" y="696" width="40" height="24" fill="none" stroke="#f5cf3a" stroke-width="2.5" rx="3"/>
+    <g font-size="12" class="m" fill="#9a9ea8">
+      <text x="440" y="734">−1000</text><text x="580" y="734" text-anchor="middle">0</text><text x="720" y="734" text-anchor="end">+1000</text>
+      <text x="440" y="692">air</text><text x="460" y="692" fill="#5c616b">·lung</text><text x="580" y="692" text-anchor="middle">water</text><text x="720" y="692" text-anchor="end">bone</text>
+    </g>
+    <text id="winL" x="580" y="760" text-anchor="middle" font-size="15" font-weight="700" class="m" fill="#f5cf3a"></text>
+  </g>
+
+  <!-- card -->
+  <rect x="36" y="812" width="688" height="384" rx="16" fill="#0b0c0e" stroke="#26292e" stroke-width="2"/>
+  <text id="cT" x="62" y="852" font-size="22" font-weight="700" class="m"></text>
+  <text id="cH" x="698" y="852" text-anchor="end" font-size="15" class="m" fill="#7b808a"></text>
+  <text id="cD" x="62" y="880" font-size="16" fill="#b9bcc4"></text>
+  <g id="rows"></g>
+
+  <g id="credit">
+    <line x1="230" y1="1220" x2="530" y2="1220" stroke="#26292e" stroke-width="2"/>
+    <text x="380" y="1250" text-anchor="middle" font-size="18"><tspan font-weight="700" fill="#e9eaee">Mustafa Elattar</tspan><tspan fill="#5c616b">  ·  </tspan><tspan class="m" font-weight="600" fill="#f5cf3a">animations.melattar.com</tspan></text>
+  </g>
+</svg>
+
+<div class="bar">
+  <button id="play" type="button" aria-label="Pause">❚❚ Pause</button>
+  <input id="scrub" type="range" min="0" max="57.4" step="any" value="0" aria-label="Timeline">
+  <button id="sp" type="button" aria-label="Playback speed">1×</button>
+</div>
+<div class="bar">
+  <button type="button" data-t="0">Scanner</button>
+  <button type="button" data-t="3">Projections</button>
+  <button type="button" data-t="12">Sinogram</button>
+  <button type="button" data-t="14">Back-projection</button>
+  <button type="button" data-t="19">Ramp filter</button>
+  <button type="button" data-t="21">FBP</button>
+  <button type="button" data-t="26">Hounsfield</button>
+  <button type="button" data-t="28.5">Windows</button>
+  <button type="button" data-t="35.5">DICOM</button>
+</div>
+<p class="note">The sinogram and every reconstruction are computed live from a simple chest phantom (parallel-beam Radon transform, Ram-Lak filter, back-projection), so they are illustrative, not patient images. Real scanners use fan or cone beams and far more angles and channels. Values marked * are samples; DICOM tags, the CT Image Storage UID and the window presets are standard. Space toggles play.</p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const mk=(tag,at,parent)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(parent)parent.appendChild(e);return e};
+const K=1.4,T=41;
+const C={y:'#f5cf3a',g:'#7ed6a0',t:'#5fc8c0',r:'#f2907e',dim:'#8a8f99',dark:'#5c616b',ink:'#e9eaee'};
+const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const gauss=()=>{let a=0;for(let i=0;i<4;i++)a+=rnd();return (a-2)*1.22};
+
+// ---- phantom (HU) ----
+const vessels=[...Array(16)].map(()=>{const s=rnd()<.5?-1:1;const a=rnd()*6.28,r=Math.sqrt(rnd())*.85;return[s*.17+Math.cos(a)*.13*r,-.04+Math.sin(a)*.17*r,.004+rnd()*.004]});
+function hu(x,y){
+  const b=(x/.42)**2+(y/.30)**2;if(b>1)return -1000;
+  let h=b>.86?-100:40;
+  const rb=Math.sqrt(b),ang=Math.atan2(y/.30,x/.42);
+  if(rb>.83&&rb<.9&&Math.cos(ang*9)>.55&&y>-.27)h=750;
+  for(const s of[-1,1])if(((x-s*.17)/.13)**2+((y+.04)/.17)**2<1){h=-850;for(const v of vessels)if((x-v[0])**2+(y-v[1])**2<v[2]**2)h=40}
+  if(((x-.06)/.11)**2+((y-.05)/.10)**2<1)h=45;
+  if((x+.03)**2+(y-.12)**2<.03**2)h=180;
+  const sd=x*x+(y-.23)**2;if(sd<.045**2)h=sd<.018**2?20:800;
+  if((x/.05)**2+((y+.29)/.015)**2<1)h=700;
+  return h}
+const M=128,NA=180,ND=128,F=new Float32Array(M*M),HU=new Float32Array(M*M);
+for(let j=0;j<M;j++)for(let i=0;i<M;i++){const v=hu((i+.5)/M-.5,(j+.5)/M-.5);HU[j*M+i]=v;F[j*M+i]=(v+1000)/1000}
+const samp=(x,y)=>{const i=Math.floor(x),j=Math.floor(y);if(i<0||j<0||i>=M-1||j>=M-1)return 0;const fx=x-i,fy=y-j,a=j*M+i;
+  return F[a]*(1-fx)*(1-fy)+F[a+1]*fx*(1-fy)+F[a+M]*(1-fx)*fy+F[a+M+1]*fx*fy};
+// Radon
+const S=new Float32Array(NA*ND);let Smax=0;
+for(let a=0;a<NA;a++){const th=Math.PI*a/NA,c=Math.cos(th),s=Math.sin(th);
+  for(let d=0;d<ND;d++){const sd=d-ND/2+.5;let sum=0;for(let t=-64;t<64;t++){sum+=samp(sd*c-t*s+M/2-.5,sd*s+t*c+M/2-.5)}
+    sum+=.25*gauss();S[a*ND+d]=sum;if(sum>Smax)Smax=sum}}
+// Ram-Lak filter
+const h=new Float32Array(2*ND+1);for(let n=-ND;n<=ND;n++)h[n+ND]=n===0?.25:(n%2?-1/(Math.PI*Math.PI*n*n):0);
+const Q=new Float32Array(NA*ND);
+for(let a=0;a<NA;a++)for(let d=0;d<ND;d++){let s=0;for(let k=0;k<ND;k++)s+=S[a*ND+k]*h[d-k+ND];Q[a*ND+d]=s}
+// back-projection
+function bp(src,angles){const out=new Float32Array(M*M);
+  for(const a of angles){const th=Math.PI*a/NA,c=Math.cos(th),s=Math.sin(th);
+    for(let j=0;j<M;j++){const y=j-M/2+.5;for(let i=0;i<M;i++){const x=i-M/2+.5,sd=x*c+y*s+ND/2-.5,k=Math.floor(sd);
+      if(k<0||k>=ND-1)continue;const f=sd-k;out[j*M+i]+=src[a*ND+k]*(1-f)+src[a*ND+k+1]*f}}}
+  const sc=Math.PI/angles.length;for(let i=0;i<M*M;i++)out[i]*=sc;return out}
+const CNT=[1,2,4,8,16,32,90,180];
+const ang=k=>[...Array(k)].map((_,i)=>Math.round(i*NA/k)%NA);
+function url(arr,w,hh,lo,hi,mask){const cv=document.createElement('canvas');cv.width=w;cv.height=hh;const cx=cv.getContext('2d'),im=cx.createImageData(w,hh);
+  for(let i=0;i<w*hh;i++){let v=cl((arr[i]-lo)/(hi-lo));if(mask&&mask[i])v=0;v=Math.round(255*v);im.data[4*i]=im.data[4*i+1]=im.data[4*i+2]=v;im.data[4*i+3]=255}
+  cx.putImageData(im,0,0);return cv.toDataURL()}
+const circ=new Uint8Array(M*M);for(let j=0;j<M;j++)for(let i=0;i<M;i++)circ[j*M+i]=((i-63.5)**2+(j-63.5)**2>63.5**2)?1:0;
+const SINO=url(S,ND,NA,0,Smax);
+const BP=CNT.map(k=>{const b=bp(S,ang(k));let mx=0;for(const v of b)if(v>mx)mx=v;return url(b,M,M,0,mx,circ)});
+const FB=CNT.map(k=>{const b=bp(Q,ang(k));const hh=b.map(v=>v*1000-1000);return url(hh,M,M,-1000,1000,circ)});
+const fbp=bp(Q,ang(180)).map(v=>v*1000-1000);
+const WIN=[['Soft tissue',400,40],['Lung',1500,-600],['Bone',1800,400]];
+const WU=WIN.map(([n,w,l])=>url(fbp,M,M,l-w/2,l+w/2,circ));
+const WIDE=url(fbp,M,M,-1000,1000,circ);
+
+// ---- gantry drawing ----
+const GX=215,GY=425,SC=200,P=$('patient');
+const X=x=>GX+x*SC,Y=y=>GY+y*SC;
+mk('rect',{x:140,y:489,width:150,height:8,rx:3,fill:'#3a3e46'},P);
+mk('ellipse',{cx:GX,cy:GY,rx:84,ry:60,fill:'#1b1d21',stroke:'#6b707a','stroke-width':2.5},P);
+mk('ellipse',{cx:GX,cy:GY,rx:78,ry:55.6,fill:'#26292e'},P);
+for(let a=0;a<6.28;a+=.05){if(Math.cos(a*9)>.55&&Math.sin(a)*.3>-.27)mk('circle',{cx:X(.865*.42*Math.cos(a)),cy:Y(.865*.30*Math.sin(a)),r:2.6,fill:'#c9ccd3'},P)}
+for(const s of[-1,1])mk('ellipse',{cx:X(s*.17),cy:Y(-.04),rx:26,ry:34,fill:'#060708',stroke:'#3a3e46','stroke-width':1.5},P);
+for(const v of vessels)mk('circle',{cx:X(v[0]),cy:Y(v[1]),r:1.6,fill:'#5c616b'},P);
+mk('ellipse',{cx:X(.06),cy:Y(.05),rx:22,ry:20,fill:'#3a3e46'},P);
+mk('circle',{cx:X(-.03),cy:Y(.12),r:6,fill:'#9a9ea8'},P);
+mk('circle',{cx:GX,cy:Y(.23),r:9,fill:'#e9eaee'},P);mk('circle',{cx:GX,cy:Y(.23),r:3.6,fill:'#3a3e46'},P);
+mk('ellipse',{cx:GX,cy:Y(-.29),rx:10,ry:3,fill:'#c9ccd3'},P);
+const NDE=22,dets=[...Array(NDE)].map(()=>mk('rect',{x:-5.5,y:-5,width:11,height:10,rx:2,fill:'#1b1d21',stroke:'#5fc8c0','stroke-width':1.2},$('dets')));
+const envs=[0,1,2].map(()=>{const g=mk('g',{opacity:0},$('envs'));mk('rect',{x:-16,y:-11,width:32,height:22,rx:4,fill:'#0b0d0f',stroke:'#7ed6a0','stroke-width':2.5},g);mk('path',{d:'M-14 -8 L0 2 L14 -8',fill:'none',stroke:'#7ed6a0','stroke-width':2.5},g);return g});
+// sine overlay for the spine point
+(function(){let d='';const py=.23*M;for(let a=0;a<NA;a+=2){const s=py*Math.sin(Math.PI*a/NA);d+=(d?'L':'M')+(432+(ND/2+s)*240/ND).toFixed(1)+' '+(214+a).toFixed(1)}$('sine').setAttribute('d',d)})();
+const rowPath=(src,a,base,amp,mx)=>{let d='';for(let k=0;k<ND;k+=2)d+=(d?'L':'M')+(55+k*320/ND).toFixed(1)+' '+(base-amp*src[a*ND+k]/mx).toFixed(1);return d};
+let Qmax=0;for(const v of Q)if(Math.abs(v)>Qmax)Qmax=Math.abs(v);
+
+const CARDS=[
+ {s:0,name:'CT SCANNER',hex:'gantry',c:C.y,desc:'An X-ray tube and a curved detector array spin around the patient.',rows:[['Gantry','tube + detector on a rotating ring'],['Slip rings','power and data: continuous rotation'],['Rotation','≈ 0.25–0.5 s per turn'],['Detector','16–320 rows of scintillator elements'],['Tube','80–140 kVp, high mA'],['Beam','thin fan, collimated along the body'],['Table','moves the patient through the bore']]},
+ {s:3,name:'PROJECTIONS',hex:'one per angle',c:C.y,desc:'At every angle, the detector records one attenuation profile.',rows:[['Projection','line integrals ∫μ along every ray'],['Log','p = −ln(I/I₀), as in radiography'],['Views','≈ 1000 projections per rotation'],['Needed','180° + fan angle (scanners spin 360°)'],['Stored','row by row → the sinogram']]},
+ {s:12,name:'SINOGRAM',hex:'θ × detector',c:C.t,desc:'The raw data: every angle stacked. Each point traces a sine wave.',rows:[['Rows','180 angles (shown)'],['Columns','128 detector channels (shown)'],['Bright','high attenuation: spine, ribs'],['Coral curve','the spine: one point → one sinusoid'],['Not an image','yet: we need the inverse'],['Math','inverse Radon transform (Radon, 1917)']]},
+ {s:14,name:'BACK-PROJECTION',hex:'unfiltered',c:C.r,desc:'Smear each projection back along its rays and add them up.',rows:[['Idea','spread each value evenly along its ray'],['1 angle','just stripes'],['More angles','the anatomy starts to appear'],['Problem','1/r blur: everything looks hazy'],['Why','low frequencies are over-counted'],['Fix','filter each projection first']]},
+ {s:19,name:'RAMP FILTER',hex:'|ω|',c:C.r,desc:'Each projection is convolved with a sharpening kernel.',rows:[['Frequency','multiply by |ω| (ramp)'],['Space','kernel with negative side lobes'],['Name','Ram-Lak (Ramachandran–Lakshminarayanan)'],['Effect','cancels the 1/r blur'],['Kernels','soft · standard · bone · lung'],['Trade-off','sharper kernel = more noise']]},
+ {s:21,name:'FILTERED BACK-PROJECTION',hex:'FBP',c:C.g,desc:'Back-project the filtered projections: a sharp slice appears.',rows:[['Algorithm','FBP, the classic CT reconstruction'],['Few angles','streak artefacts'],['All angles','sharp, quantitative μ map'],['Noise','from photon statistics'],['Modern','iterative and deep-learning recon'],['Benefit','similar image quality at lower dose']]},
+ {s:26,name:'HOUNSFIELD UNITS',hex:'HU',c:C.t,desc:'Attenuation is rescaled so that water = 0 and air = −1000.',rows:[['Formula','HU = 1000 × (μ − μwater) / μwater'],['Air','−1000'],['Lung','≈ −850'],['Fat','≈ −100'],['Water','0'],['Soft tissue','≈ +20 … +60'],['Bone','+400 … +1000 and above'],['Named after','Godfrey Hounsfield (Nobel 1979)']]},
+ {s:28.5,name:'WINDOWING',hex:'W / L',c:C.y,desc:'A screen shows ~256 greys, so we choose which HU range to show.',rows:[['Soft tissue','W 400 · L 40'],['Lung','W 1500 · L −600'],['Bone','W 1800 · L 400'],['Below window','black'],['Above window','white'],['Same data','only the display mapping changes']]},
+ {s:33,name:'SLICES → VOLUME',hex:'helical',c:C.t,desc:'The table moves while the gantry spins: a whole volume in seconds.',rows:[['Helical','continuous table motion (spiral)'],['Pitch','table feed per turn ÷ beam width'],['Slices','≈ 0.5–5 mm thick'],['Matrix','512 × 512 pixels per slice'],['Volume','hundreds of slices → 3D'],['Views','MPR, MIP, volume rendering']]},
+ {s:35.5,name:'DICOM CT SERIES',hex:'C-STORE',c:C.y,desc:'Every slice becomes a CT Image object and is sent to the PACS.',rows:[['(0008,0060)','Modality CT'],['(0008,0016)','CT Image Storage …5.1.4.1.1.2'],['(0028,1052)','Rescale intercept −1024'],['(0028,1053)','Rescale slope 1 → value × 1 − 1024 = HU'],['(0028,1050/51)','Window centre / width 40 / 400'],['(0018,0050)','Slice thickness 2.5 *'],['(0020,0032)','Image position (patient) x\\y\\z *'],['Network','one C-STORE per slice, ≈ 300 *']]},
+ {s:38.5,name:'DONE',hex:'tube → PACS',c:C.g,desc:'From a spinning tube to a stored, windowed slice.',rows:[['Acquire','rotate · project · sinogram'],['Reconstruct','ramp filter + back-projection'],['Display','HU → window / level'],['Store','DICOM CT series → PACS'],['vs X-ray','one projection vs ≈ 1000 per turn'],['Loop','restarts']]}];
+const rowEls=[];for(let i=0;i<8;i++){const y=918+i*25;rowEls.push([mk('text',{x:62,y,'font-size':15,fill:'#7b808a'},$('rows')),mk('text',{x:236,y,'font-size':15.5,fill:C.ink,class:'m'},$('rows'))])}
+$('sino').setAttribute('href',SINO);
+let lastCard=-1,lastImg='';
+const setImg=u=>{if(u!==lastImg){$('slice').setAttribute('href',u);lastImg=u}};
+
+function render(pt){const t=pt/K;
+  // gantry rotation
+  const acq=cl((t-3)/9),spin=t>=3&&t<12,th=Math.PI*acq,thv=t<3?0:th+(t>=12?0:0);
+  const fx=GX+138*Math.sin(thv),fy=GY-138*Math.cos(thv),dx=-Math.sin(thv),dy=Math.cos(thv);
+  $('tube').setAttribute('transform',`translate(${(GX+152*Math.sin(thv)).toFixed(1)} ${(GY-152*Math.cos(thv)).toFixed(1)}) rotate(${(thv*180/Math.PI).toFixed(1)})`);
+  const row=Math.min(NA-1,Math.floor(acq*NA));
+  const pts=[];
+  dets.forEach((e,i)=>{const phi=(i-(NDE-1)/2)*.0275,c=Math.cos(phi),s=Math.sin(phi),ux=dx*c-dy*s,uy=dx*s+dy*c,x=fx+290*ux,y=fy+290*uy;
+    e.setAttribute('transform',`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(Math.atan2(uy,ux)*180/Math.PI-90).toFixed(1)})`);
+    const col=Math.round(ND/2-138*Math.sin(phi)/SC*M);const v=spin?S[row*ND+cl(col,0,ND-1)]/Smax:0;
+    const g=Math.round(30+200*(1-v)*(spin?1:0));e.setAttribute('fill',`rgb(${g},${g},${g})`);
+    if(i===0||i===NDE-1)pts.push(x.toFixed(1)+','+y.toFixed(1))});
+  $('fan').setAttribute('points',`${fx.toFixed(1)},${fy.toFixed(1)} ${pts.join(' ')}`);
+  $('fan').setAttribute('opacity',spin?1:0);
+  $('tube').querySelector('circle').setAttribute('opacity',spin?1:.2);
+  $('angL').textContent=t<3?'':t<12?`θ = ${Math.round(acq*180)}°`:'rotation complete';
+  $('angL').setAttribute('fill',spin?C.y:C.dark);
+  // sinogram
+  $('sinoR').setAttribute('height',(180*acq).toFixed(1));
+  $('sinoLine').setAttribute('y1',(214+180*acq).toFixed(1));$('sinoLine').setAttribute('y2',(214+180*acq).toFixed(1));$('sinoLine').setAttribute('opacity',spin?1:0);
+  $('sine').setAttribute('opacity',t>=12.2&&t<14?cl((t-12.2)/.5):0);
+  // profile
+  let pl='',pf='',p1='',p2='';
+  const bpI=Math.min(7,Math.floor(cl((t-14)/.6,0,7.99))),fbI=Math.min(7,Math.floor(cl((t-21)/.6,0,7.99)));
+  if(spin){p1=rowPath(S,row,740,88,Smax);pl=`projection at θ = ${Math.round(acq*180)}°`;pf='p(s) = ∫ μ dl'}
+  else if(t>=14&&t<19){const a=ang(CNT[bpI]).slice(-1)[0];p1=rowPath(S,a,740,88,Smax);pl=`back-projecting ${CNT[bpI]} of 180 angles`;pf='raw projection'}
+  else if(t>=19&&t<21){p1=rowPath(S,60,740,88,Smax);p2=rowPath(Q,60,690,45,Qmax);pl='raw (green) vs ramp-filtered (coral)';pf='q = p ∗ h'}
+  else if(t>=21&&t<26){const a=ang(CNT[fbI]).slice(-1)[0];p2=rowPath(Q,a,690,45,Qmax);pl=`back-projecting ${CNT[fbI]} filtered angles`;pf='filtered projection'}
+  $('prof').setAttribute('d',p1);$('prof2').setAttribute('d',p2);$('profL').textContent=pl;$('profF').textContent=pf;
+  $('base2').setAttribute('opacity',p2?1:0);
+  // slice image
+  let im=null,cnt='',lab='reconstructed slice',winI=-1;
+  if(t>=14&&t<21){im=BP[t<19?bpI:7];cnt=`${CNT[t<19?bpI:7]} angles`;lab='simple back-projection (blurry)'}
+  else if(t>=21&&t<26){im=FB[fbI];cnt=`${CNT[fbI]} angles`;lab='filtered back-projection'}
+  else if(t>=26&&t<28.5){im=WIDE;lab='slice in HU · full range'}
+  else if(t>=28.5&&t<33){winI=Math.min(2,Math.floor((t-28.5)/1.5));im=WU[winI];lab=`window: ${WIN[winI][0].toLowerCase()}`}
+  else if(t>=33){winI=0;im=WU[0];lab=t<35.5?'one slice of a helical volume':'DICOM CT slice'}
+  if(im){setImg(im);$('slice').setAttribute('opacity',1)}else $('slice').setAttribute('opacity',0);
+  $('noimg').textContent=im?'':'no image yet: only projections';
+  $('cnt').textContent=t<35.5?cnt:'';$('sliceL').textContent=lab;
+  $('frame').setAttribute('stroke',t>=21&&t<26?C.g:t>=14&&t<21?C.r:t>=35.5?C.y:'#3a3e46');
+  $('stack').setAttribute('opacity',cl((t-33)/.6).toFixed(2));
+  $('ov').setAttribute('opacity',cl((t-35.7)/.6).toFixed(2));
+  $('pacs').setAttribute('opacity',cl((t-36.2)/.6).toFixed(2));
+  envs.forEach((g,i)=>{const p=(t-36.6-i*.45)/1.1;if(p>=0&&p<=1){const e=p<.5?2*p*p:1-((-2*p+2)**2)/2;g.setAttribute('transform',`translate(${(552+169*e).toFixed(1)} ${(560-32*e).toFixed(1)})`);g.setAttribute('opacity',(cl(p*6)*cl((1-p)*6)).toFixed(2))}else g.setAttribute('opacity',0)});
+  // HU scale
+  $('hu').setAttribute('opacity',cl((t-26)/.6).toFixed(2));
+  const [wn,ww,wl]=winI>=0?WIN[winI]:['Full range',2000,0];
+  const hx=v=>440+280*cl((v+1000)/2000);
+  $('win').setAttribute('x',hx(wl-ww/2).toFixed(1));$('win').setAttribute('width',(hx(wl+ww/2)-hx(wl-ww/2)).toFixed(1));
+  $('winL').textContent=`${wn}  W ${ww} · L ${wl}`;
+  // card
+  let ci=0;CARDS.forEach((c,i)=>{if(t>=c.s)ci=i});const cd=CARDS[ci];
+  if(ci!==lastCard){lastCard=ci;$('cT').textContent=cd.name;$('cT').setAttribute('fill',cd.c);$('cH').textContent=cd.hex;$('cD').textContent=cd.desc;
+    rowEls.forEach(([k,v],i)=>{const r=cd.rows[i];k.textContent=r?r[0]:'';v.textContent=r?r[1]:''})}
+  rowEls.forEach(([k,v],i)=>{const o=cl((t-cd.s-.15-i*.1)/.25).toFixed(2);k.setAttribute('opacity',o);v.setAttribute('opacity',o)});
+}
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let t=reduce?23*K:0,playing=!reduce,speed=1,last=performance.now();
+const play=$('play'),scrub=$('scrub'),sp=$('sp');
+function setPlay(v){playing=v;play.textContent=v?'❚❚ Pause':'▶ Play';play.setAttribute('aria-label',v?'Pause':'Play')}
+setPlay(playing);
+play.addEventListener('click',()=>setPlay(!playing));
+scrub.addEventListener('input',()=>{t=+scrub.value;render(t)});
+sp.addEventListener('click',()=>{speed=speed===1?2:speed===2?.5:1;sp.textContent=speed+'×'});
+document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{t=+b.dataset.t*K;render(t);scrub.value=t}));
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='INPUT'){e.preventDefault();setPlay(!playing)}});
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){t+=dt*speed;if(t>T*K)t=0;scrub.value=t;render(t)}
+  requestAnimationFrame(loop)}
+render(t);scrub.value=t;requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

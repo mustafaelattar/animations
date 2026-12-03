@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital Pathology Explained</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm technical explainer, same series as the radiology clips.
+   IDEA: follow one piece of tissue from the jar to a zoomable gigapixel DICOM image.
+   PICTURE: lab scenes (fixation, processing, microtome sectioning, staining, scanner) left; the slide and its digital image right.
+   COLOUR and TYPE: black field; H&E pinks and purples for tissue, yellow = active, teal = equipment, green = done. Inter + JetBrains Mono.
+   LAYOUT: scene + workflow checklist left, slide/image right, detail card below, credit footer. */
+:root{color-scheme:dark;--bg:#000;--ink:#e9eaee;--dim:#7b808a;--line:#3a3e46;--y:#f5cf3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 12px 32px}
+svg#stage{display:block;width:100%;height:auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button{font:600 15px Inter,sans-serif;color:var(--ink);background:#15171b;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#5a5f69}
+button:focus-visible,input:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+#play{min-width:96px}
+input[type=range]{flex:1 1 200px;accent-color:var(--y);height:44px}
+.note{color:var(--dim);font-size:13px;margin-top:12px}
+text{font-family:Inter,system-ui,sans-serif}
+.m{font-family:"JetBrains Mono",ui-monospace,monospace}
+</style>
+</head>
+<body>
+<main>
+<svg id="stage" viewBox="0 0 760 1266" role="img" aria-label="Animated diagram of digital pathology: tissue fixation, processing and paraffin embedding, microtome sectioning into thin sections floated onto a glass slide, H&E staining, whole-slide scanning tile by tile, stitching into an image pyramid, deep zoom from slide to cells, AI tumour heatmap, and storage as DICOM whole-slide imaging.">
+  <defs>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <clipPath id="boxClip"><rect x="432" y="214" width="240" height="300" rx="4"/></clipPath>
+  </defs>
+
+  <text x="380" y="86" text-anchor="middle" font-size="64" font-weight="800" fill="#f5cf3a" letter-spacing="-1">Digital Pathology</text>
+  <text x="380" y="130" text-anchor="middle" font-size="32" font-weight="700" fill="#f5cf3a">(Whole-Slide Imaging)</text>
+  <text x="380" y="170" text-anchor="middle" font-size="16" font-weight="600" fill="#b9bcc4" letter-spacing="4">FIX · SECTION · STAIN · SCAN · ZOOM</text>
+
+  <text id="sL" x="215" y="214" text-anchor="middle" font-size="13" fill="#7b808a"></text>
+  <g id="scenes"></g>
+
+  <!-- workflow checklist -->
+  <text x="60" y="572" font-size="13" fill="#7b808a">workflow</text>
+  <g id="wf"></g>
+
+  <!-- right box -->
+  <text id="iL" x="432" y="206" font-size="13" fill="#7b808a"></text>
+  <rect x="432" y="214" width="240" height="300" rx="4" fill="#08090a" stroke="#3a3e46" stroke-width="2"/>
+  <g clip-path="url(#boxClip)">
+    <g id="slideView" opacity="0"></g>
+    <image id="imA" x="432" y="214" width="240" height="300" opacity="0"/>
+    <image id="imB" x="432" y="214" width="240" height="300" opacity="0"/>
+    <image id="heat" x="432" y="214" width="240" height="300" opacity="0"/>
+    <g id="tiles" opacity="0"></g>
+    <rect id="fov" width="40" height="37.5" fill="none" stroke="#f5cf3a" stroke-width="2.5" opacity="0"/>
+    <g id="tgrid" opacity="0" stroke="#5fc8c0" stroke-width=".8" stroke-opacity=".6"></g>
+  </g>
+  <rect id="frame" x="432" y="214" width="240" height="300" rx="4" fill="none" stroke="#3a3e46" stroke-width="2"/>
+  <g id="scale" opacity="0"><rect x="444" y="492" width="0" height="5" fill="#000" stroke="#fff" stroke-width="1.2" id="sbar"/><text id="sbt" x="444" y="486" font-size="12" font-weight="700" class="m" fill="#000"></text></g>
+  <g id="ov" font-size="12" class="m" fill="#111" opacity="0">
+    <rect x="436" y="218" width="232" height="18" fill="#fff" opacity=".8" rx="3"/>
+    <text x="440" y="231">S26-04217 * · H&amp;E · 40×</text>
+  </g>
+  <text id="iSub" x="552" y="540" text-anchor="middle" font-size="15" font-weight="700" class="m" fill="#f5cf3a"></text>
+  <text id="iSub2" x="552" y="562" text-anchor="middle" font-size="13" class="m" fill="#9a9ea8"></text>
+  <g id="pacs" opacity="0" fill="none" stroke="#9a9ea8" stroke-width="2">
+    <rect x="696" y="330" width="50" height="16" rx="4"/><rect x="696" y="350" width="50" height="16" rx="4"/><rect x="696" y="370" width="50" height="16" rx="4"/>
+    <text x="721" y="404" text-anchor="middle" font-size="13" fill="#c9ccd3" stroke="none" font-weight="600">PACS</text>
+  </g>
+  <g id="envs"></g>
+
+  <!-- card -->
+  <rect x="36" y="812" width="688" height="384" rx="16" fill="#0b0c0e" stroke="#26292e" stroke-width="2"/>
+  <text id="cT" x="62" y="852" font-size="22" font-weight="700" class="m"></text>
+  <text id="cH" x="698" y="852" text-anchor="end" font-size="15" class="m" fill="#7b808a"></text>
+  <text id="cD" x="62" y="880" font-size="16" fill="#b9bcc4"></text>
+  <g id="rows"></g>
+
+  <g id="credit">
+    <line x1="230" y1="1220" x2="530" y2="1220" stroke="#26292e" stroke-width="2"/>
+    <text x="380" y="1250" text-anchor="middle" font-size="18"><tspan font-weight="700" fill="#e9eaee">Mustafa Elattar</tspan><tspan fill="#5c616b">  ·  </tspan><tspan class="m" font-weight="600" fill="#f5cf3a">animations.melattar.com</tspan></text>
+  </g>
+</svg>
+
+<div class="bar">
+  <button id="play" type="button" aria-label="Pause">❚❚ Pause</button>
+  <input id="scrub" type="range" min="0" max="46.9" step="any" value="0" aria-label="Timeline">
+  <button id="sp" type="button" aria-label="Playback speed">1×</button>
+</div>
+<div class="bar">
+  <button type="button" data-t="0">Fixation</button>
+  <button type="button" data-t="3">Processing</button>
+  <button type="button" data-t="6">Sectioning</button>
+  <button type="button" data-t="10.5">Staining</button>
+  <button type="button" data-t="13.5">Scanning</button>
+  <button type="button" data-t="18">Pyramid</button>
+  <button type="button" data-t="21.5">Zoom</button>
+  <button type="button" data-t="25.5">AI</button>
+  <button type="button" data-t="28.5">DICOM</button>
+</div>
+<p class="note">The H&amp;E images at every zoom level are generated procedurally (stroma, glands, a tumour region and individual nuclei), so they are illustrative, not patient images. Lab steps are simplified and times compressed. Values marked * are samples; DICOM tags and the WSI SOP class UID are standard. Space toggles play.</p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const mk=(tag,at,parent)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(parent)parent.appendChild(e);return e};
+const K=1.4,T=33.5;
+const C={y:'#f5cf3a',g:'#7ed6a0',t:'#5fc8c0',r:'#f2907e',dim:'#8a8f99',dark:'#5c616b',ink:'#e9eaee',pink:'#e89ac0',hem:'#5b3a8c'};
+const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const ease=p=>{p=cl(p);return p<.5?2*p*p:1-((-2*p+2)**2)/2};
+const lerp=(a,b,p)=>a+(b-a)*p;
+
+// ---------- procedural H&E ----------
+function hash(i,j){let h=(i*374761393+j*668265263)|0;h=Math.imul(h^(h>>>13),1274126177);h=h^(h>>>16);return (h>>>0)/4294967295}
+function vn(x,y){const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy),a=hash(i,j),b=hash(i+1,j),c=hash(i,j+1),d=hash(i+1,j+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+function fbm(x,y,o=4){let s=0,a=.5,f=1;for(let k=0;k<o;k++){s+=a*vn(x*f,y*f);f*=2;a*=.5}return s}
+const tissueD=(x,y)=>Math.hypot((x-.5)/.42,(y-.5)/.36)+(fbm(x*4,y*4)-.5)*.55;
+const tumorD=(x,y)=>Math.hypot((x-.66)/.17,(y-.62)/.15)+(fbm(x*8+5,y*8)-.5)*.6;
+function region(x,y){
+  if(tissueD(x,y)>1)return{t:'glass'};
+  const tum=tumorD(x,y)<1;
+  const G=tum?.011:.028,i=Math.floor(x/G),j=Math.floor(y/G);
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const ii=i+a,jj=j+b,h=hash(ii*7+3,jj*13+1);if(h<(tum?.08:.22))continue;
+    const cx=(ii+.5+(hash(ii,jj)-.5)*.55)*G,cy=(jj+.5+(hash(jj,ii)-.5)*.55)*G,r=G*(tum?.36+.14*h:.27+.1*h),d=Math.hypot(x-cx,y-cy)/r;
+    if(d<1)return{t:d<(tum?.3:.55)?'lumen':(tum?'tumor':'epi'),tum}}
+  return{t:tum?(fbm(x*300,y*300,2)>.62?'tumor':'stroma'):'stroma',tum}}
+const COL={glass:[246,246,249],stroma:[238,168,200],epi:[214,142,190],lumen:[251,238,245],tumor:[200,118,176]};
+const DEN={glass:0,stroma:.1,epi:.5,lumen:0,tumor:.8};
+const HEM=[84,52,138];
+const BW=240,BH=300;
+function renderLevel(cx,cy,w){const h=w*BH/BW,x0=cx-w/2,y0=cy-h/2,ps=w/BW;
+  const cv=document.createElement('canvas');cv.width=BW;cv.height=BH;const c=cv.getContext('2d'),im=c.createImageData(BW,BH);
+  const tint=cl((ps-.0002)/.0006);
+  for(let py=0;py<BH;py++)for(let px=0;px<BW;px++){const x=x0+(px+.5)*ps,y=y0+(py+.5)*ps,r=region(x,y),col=COL[r.t],d=DEN[r.t]*tint;
+    let f=1;if(r.t==='stroma'){f=.92+.1*Math.sin((x*.8+y*.6)*900+fbm(x*120,y*120)*9)}
+    const n=(fbm(x*60,y*60,3)-.5)*.08;
+    const p=4*(py*BW+px);for(let k=0;k<3;k++)im.data[p+k]=cl(lerp(col[k]*f*(1+n),HEM[k],d*.75),0,255);im.data[p+3]=255}
+  c.putImageData(im,0,0);
+  if(ps<.0008){const S=.0011,i0=Math.floor(x0/S)-1,i1=Math.floor((x0+w)/S)+1,j0=Math.floor(y0/S)-1,j1=Math.floor((y0+h)/S)+1;
+    c.fillStyle='rgba(78,44,128,.88)';
+    for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const hx=hash(i*31+7,j*17+3),hy=hash(i*11+5,j*29+9),hp=hash(i*3+1,j*5+2);
+      const x=(i+.5+(hx-.5)*.9)*S,y=(j+.5+(hy-.5)*.9)*S,r=region(x,y),pr={glass:0,lumen:0,stroma:.28,epi:.92,tumor:.97}[r.t];if(hp>pr)continue;
+      const X=(x-x0)/ps,Y=(y-y0)/ps;let rx,ry,rot=hash(i,j)*3.14;
+      if(r.t==='stroma'){rx=.0005/ps;ry=.00018/ps}else if(r.t==='tumor'){rx=(.0005+.0003*hp)/ps;ry=rx*(.75+.25*hx)}else{rx=.00038/ps;ry=rx*.85}
+      c.beginPath();c.ellipse(X,Y,Math.max(rx,.4),Math.max(ry,.3),rot,0,6.283);c.fill();
+      if(rx>3){c.fillStyle='rgba(40,20,80,.55)';c.beginPath();c.arc(X+rx*.2,Y-ry*.1,Math.max(1,rx*.18),0,6.283);c.fill();c.fillStyle='rgba(78,44,128,.88)'}}}
+  return cv.toDataURL()}
+const F={x:.505,y:.6};
+const LV=[{cx:.5,cy:.5,w:1.0},{cx:F.x,cy:F.y,w:.3},{cx:F.x,cy:F.y,w:.09},{cx:F.x,cy:F.y,w:.027},{cx:F.x,cy:F.y,w:.008}];
+const LU=LV.map(l=>renderLevel(l.cx,l.cy,l.w));
+const MAG=['thumbnail','5×','10×','20×','40×'];
+// heatmap on level 0
+(function(){const gw=24,gh=30,cv=document.createElement('canvas');cv.width=gw;cv.height=gh;const c=cv.getContext('2d'),im=c.createImageData(gw,gh),l=LV[0],h=l.w*BH/BW;
+  for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const x=l.cx-l.w/2+(i+.5)/gw*l.w,y=l.cy-h/2+(j+.5)/gh*h,p=4*(j*gw+i);
+    if(tissueD(x,y)>1){im.data[p+3]=0;continue}const pr=cl(1/(1+Math.exp((tumorD(x,y)-1)/.12))+(hash(i,j)-.5)*.12);
+    im.data[p]=255;im.data[p+1]=Math.round(230*(1-pr)+30);im.data[p+2]=40;im.data[p+3]=Math.round(40+170*pr)}
+  c.putImageData(im,0,0);const big=document.createElement('canvas');big.width=240;big.height=300;const b=big.getContext('2d');b.imageSmoothingEnabled=false;b.drawImage(cv,0,0,240,300);$('heat').setAttribute('href',big.toDataURL())})();
+
+// ---------- tissue blob path ----------
+const blob=(cx,cy,rx,ry,seed=1)=>{let d='';for(let a=0;a<=6.3;a+=.25){const r=1+(vn(Math.cos(a)*2+seed,Math.sin(a)*2+seed)-.5)*.35;d+=(d?'L':'M')+(cx+rx*r*Math.cos(a)).toFixed(1)+' '+(cy+ry*r*Math.sin(a)).toFixed(1)}return d+'Z'};
+
+// ---------- scenes ----------
+const SC=$('scenes');const S={};
+const scene=id=>{S[id]=mk('g',{opacity:0},SC);return S[id]};
+const lab=(g,x,y,s,col='#9a9ea8',anchor='middle',size=12)=>{const e=mk('text',{x,y,'text-anchor':anchor,'font-size':size,class:'m',fill:col},g);e.textContent=s;return e};
+// A: fixation
+{const g=scene('A');mk('rect',{x:70,y:290,width:110,height:160,rx:14,fill:'#1d3a3d',stroke:'#5fc8c0','stroke-width':2.5},g);mk('rect',{x:62,y:276,width:126,height:20,rx:5,fill:'#2a2d33',stroke:'#9a9ea8','stroke-width':2},g);
+  mk('path',{d:'M74 330 H176',stroke:'#5fc8c0','stroke-width':1.5,'stroke-dasharray':'5 5'},g);lab(g,125,474,'10 % formalin',C.t);
+  mk('rect',{x:250,y:330,width:110,height:90,rx:6,fill:'#2a2d33',stroke:'#e9eaee','stroke-width':2.5},g);
+  for(let k=0;k<6;k++)mk('line',{x1:262+k*17,x2:262+k*17,y1:342,y2:408,stroke:'#5c616b','stroke-width':3},g);lab(g,305,444,'cassette');
+  S.Atis=mk('path',{d:blob(0,0,20,13,3),fill:'#c97a8f',stroke:'#7a3a4f','stroke-width':1.5},g)}
+// B: processing + embedding
+{const g=scene('B');const J=[['ethanol 70→100 %','#2b3d55'],['xylene','#3a3a2a'],['paraffin 60 °C','#5a4f2a']];
+  J.forEach(([n,c],i)=>{const x=60+i*108;mk('rect',{x,y:330,width:88,height:110,rx:10,fill:c,stroke:'#9a9ea8','stroke-width':2},g);lab(g,x+44,462,n.split(' ')[0]);lab(g,x+44,478,n.split(' ').slice(1).join(' '),'#7b808a')});
+  S.Bcas=mk('rect',{width:38,height:28,rx:4,fill:'#2a2d33',stroke:'#e9eaee','stroke-width':2},g);
+  S.Bblock=mk('g',{opacity:0},g);mk('rect',{x:140,y:300,width:150,height:110,rx:8,fill:'#d8c27a',stroke:'#f5cf3a','stroke-width':2},S.Bblock);mk('path',{d:blob(215,355,40,26,3),fill:'#c97a8f',opacity:.85},S.Bblock);lab(S.Bblock,215,432,'paraffin block',C.y)}
+// C: microtome
+{const g=scene('C');mk('rect',{x:60,y:240,width:80,height:220,rx:8,fill:'#1b1d21',stroke:'#6b707a','stroke-width':2},g);lab(g,100,480,'microtome');
+  S.Cblk=mk('g',{},g);mk('rect',{x:0,y:0,width:70,height:50,rx:4,fill:'#d8c27a',stroke:'#f5cf3a','stroke-width':2},S.Cblk);mk('path',{d:blob(35,25,20,13,3),fill:'#c97a8f',opacity:.85},S.Cblk);mk('rect',{x:-24,y:12,width:24,height:26,fill:'#3a3e46'},S.Cblk);
+  mk('path',{d:'M212 356 L290 348 L290 366 Z',fill:'#9a9ea8',stroke:'#e9eaee','stroke-width':1.5},g);lab(g,262,392,'blade');
+  mk('rect',{x:280,y:420,width:120,height:40,rx:6,fill:'#18324a',stroke:'#5fc8c0','stroke-width':2},g);lab(g,340,480,'water bath 40–45 °C',C.t);
+  S.Crib=mk('g',{},g);S.Csec=[...Array(9)].map(()=>{const s=mk('g',{},S.Crib);mk('rect',{x:-8,y:-3,width:16,height:6,fill:'#e6d7a6',stroke:'#c9b37a','stroke-width':.8},s);mk('ellipse',{cx:0,cy:0,rx:5,ry:2,fill:'#d48aa2'},s);return s});
+  S.Cslide=mk('g',{opacity:0},g);mk('rect',{x:-40,y:-6,width:80,height:12,rx:2,fill:'#d9ecf2',stroke:'#e9eaee','stroke-width':1.5},S.Cslide);mk('ellipse',{cx:6,cy:0,rx:12,ry:3.5,fill:'#e6cfd6'},S.Cslide);
+  S.Cthk=lab(g,262,330,'3–5 µm sections',C.y)}
+// D: staining
+{const g=scene('D');const J=[['hematoxylin','#5b3a8c'],['eosin','#d96a9c'],['mount + coverslip','#2a3a40']];
+  J.forEach(([n,c],i)=>{const x=60+i*108;mk('rect',{x,y:360,width:88,height:100,rx:10,fill:c,'fill-opacity':.8,stroke:'#9a9ea8','stroke-width':2},g);lab(g,x+44,482,n)});
+  S.Dsl=mk('g',{},g);mk('rect',{x:-11,y:-50,width:22,height:100,rx:2,fill:'#d9ecf2','fill-opacity':.9,stroke:'#e9eaee','stroke-width':1.5},S.Dsl);mk('rect',{x:-11,y:-50,width:22,height:22,fill:'#b9bcc4'},S.Dsl);S.Dtis=mk('ellipse',{cx:0,cy:12,rx:7,ry:14,fill:'#eadbd0'},S.Dsl);S.Dcov=mk('rect',{x:-10,y:-24,width:20,height:72,fill:'#bfe6f5','fill-opacity':.25,opacity:0},S.Dsl)}
+// E: scanner
+{const g=scene('E');mk('rect',{x:175,y:232,width:80,height:40,rx:6,fill:'#2a2d33',stroke:'#9a9ea8','stroke-width':2},g);lab(g,215,256,'camera','#c9ccd3');
+  mk('path',{d:'M195 272 H235 V300 L225 326 H205 L195 300 Z',fill:'#1b1d21',stroke:'#5fc8c0','stroke-width':2},g);lab(g,300,300,'objective 40×',C.t,'start');lab(g,300,316,'0.25 µm / pixel','#9a9ea8','start');
+  S.Ebeam=mk('path',{d:'M207 330 L223 330 L228 420 L202 420 Z',fill:'#f5cf3a',opacity:.18},g);
+  S.Estage=mk('g',{},g);mk('rect',{x:-110,y:0,width:220,height:14,rx:3,fill:'#3a3e46',stroke:'#6b707a','stroke-width':1.5},S.Estage);mk('rect',{x:-90,y:-8,width:180,height:8,rx:1,fill:'#d9ecf2'},S.Estage);mk('rect',{x:-90,y:-8,width:36,height:8,fill:'#b9bcc4'},S.Estage);mk('path',{d:blob(15,-4,40,3.5,3),fill:'#c77aa8'},S.Estage);
+  mk('circle',{cx:215,cy:470,r:14,fill:'#f5cf3a',filter:'url(#glow)',opacity:.9},g);lab(g,250,474,'LED light','#9a9ea8','start');
+  lab(g,215,500,'focus map · tile capture',C.y)}
+// F: pyramid
+{const g=scene('F');const L=[['40× · 100 000 × 80 000 px *',300],['20×',220],['10×',150],['5×',95],['thumbnail',55]];S.Fl=[];
+  L.forEach(([n,w],i)=>{const y=470-i*48;const r=mk('rect',{x:215-w/2,y,width:w,height:30,rx:4,fill:'#3a2a35',stroke:'#e89ac0','stroke-width':2},g);const tx=lab(g,215,y+20,n,'#e9eaee','middle',12);S.Fl.push([r,tx])});
+  lab(g,215,250,'each level = half the resolution','#9a9ea8')}
+// H: AI
+{const g=scene('H');for(let i=0;i<4;i++)for(let j=0;j<4;j++){const tu=(i+j)>3;mk('rect',{x:60+i*28,y:300+j*28,width:24,height:24,rx:3,fill:tu?'#b46aa6':'#e8a9c6',stroke:'#26292e'},g)}
+  lab(g,116,432,'256 × 256 patches');mk('path',{d:'M180 356 H214 M206 349 L214 356 L206 363',stroke:'#9a9ea8','stroke-width':2.5,fill:'none'},g);
+  mk('rect',{x:222,y:326,width:76,height:60,rx:10,fill:'#1b1d21',stroke:'#f5cf3a','stroke-width':2.5},g);lab(g,260,361,'model',C.y,'middle',14);
+  mk('path',{d:'M304 356 H332 M324 349 L332 356 L324 363',stroke:'#9a9ea8','stroke-width':2.5,fill:'none'},g);S.Hp=lab(g,372,361,'p = 0.94',C.r,'middle',14);lab(g,215,470,'tumour probability per patch → heatmap','#9a9ea8')}
+// I: DICOM
+{const g=scene('I');const L=['level 0 · 40×','level 1 · 20×','level 2 · 10×','level 3 · 5×','thumbnail'];
+  L.forEach((n,i)=>{const y=270+i*44;mk('rect',{x:80,y,width:270,height:34,rx:6,fill:'#15171b',stroke:'#f5cf3a','stroke-width':1.8},g);lab(g,96,y+22,`instance ${i+1}`,C.y,'start',13);lab(g,336,y+22,n,'#c9ccd3','end',13)});
+  lab(g,215,500,'one DICOM instance per pyramid level',C.y)}
+
+// ---------- right: glass slide view ----------
+const SV=$('slideView');
+mk('rect',{x:432,y:214,width:240,height:300,fill:'#101215'},SV);
+mk('rect',{x:505,y:226,width:94,height:276,rx:4,fill:'#d9ecf2','fill-opacity':.92,stroke:'#e9eaee','stroke-width':2},SV);
+mk('rect',{x:505,y:226,width:94,height:66,rx:3,fill:'#b9bcc4'},SV);
+lab(SV,552,256,'S26-04217 *','#1b1d21','middle',11);lab(SV,552,274,'H&E','#1b1d21','middle',11);
+const svT=mk('path',{d:blob(552,400,32,62,3),fill:'#eadbd0',stroke:'#c9b3b8','stroke-width':1},SV);
+const svC=mk('rect',{x:509,y:300,width:86,height:196,fill:'#bfe6f5','fill-opacity':.25,stroke:'#e9eaee','stroke-width':1,opacity:0},SV);
+// tiles over level 0
+const TX=6,TY=8,tileEls=[],order=[];
+for(let j=0;j<TY;j++)for(let i=0;i<TX;i++){tileEls.push(mk('rect',{x:432+i*40,y:214+j*37.5,width:40.5,height:38,fill:'#101215'},$('tiles')));order.push(j%2?j*TX+(TX-1-i):j*TX+i)}
+for(let i=1;i<TX;i++)mk('line',{x1:432+i*40,x2:432+i*40,y1:214,y2:514},$('tgrid'));for(let j=1;j<TY;j++)mk('line',{x1:432,x2:672,y1:214+j*37.5,y2:214+j*37.5},$('tgrid'));
+const envs=[0,1,2].map(()=>{const g=mk('g',{opacity:0},$('envs'));mk('rect',{x:-16,y:-11,width:32,height:22,rx:4,fill:'#0b0d0f',stroke:'#7ed6a0','stroke-width':2.5},g);mk('path',{d:'M-14 -8 L0 2 L14 -8',fill:'none',stroke:'#7ed6a0','stroke-width':2.5},g);return g});
+
+// ---------- workflow checklist ----------
+const WF=[[0,'Fixation'],[3,'Processing + embed'],[6,'Sectioning'],[10.5,'H&E staining'],[13.5,'Scanning'],[18,'Stitch + pyramid'],[21.5,'Viewing / zoom'],[25.5,'AI analysis'],[28.5,'DICOM WSI'],[31.5,'Done']];
+const wfEls=WF.map(([s,n],i)=>{const x=i<5?60:262,y=604+(i%5)*34;return{c:mk('circle',{cx:x+8,cy:y-5,r:7,fill:'none','stroke-width':2.5,stroke:C.dark},$('wf')),tk:mk('path',{d:`M${x+4} ${y-5} l3 3 l5 -6`,fill:'none',stroke:'#000','stroke-width':2.2,opacity:0},$('wf')),t:Object.assign(mk('text',{x:x+24,y,'font-size':14,fill:C.dark},$('wf')),{textContent:n})}});
+
+const CARDS=[
+ {s:0,name:'FIXATION',hex:'formalin',c:C.t,desc:'The specimen goes straight into formalin to stop decay and lock structures in place.',rows:[['Specimen','biopsy core or surgical resection'],['Fixative','10 % neutral buffered formalin'],['Action','cross-links proteins, halts autolysis'],['Time','≈ 6–72 h depending on size'],['Grossing','cut into pieces, placed in cassettes'],['Tracking','barcode follows the case end to end']]},
+ {s:3,name:'PROCESSING + EMBEDDING',hex:'paraffin',c:C.y,desc:'Water is replaced by wax so the tissue can be cut very thin.',rows:[['Dehydrate','graded ethanol 70 → 100 %'],['Clear','xylene removes the alcohol'],['Infiltrate','molten paraffin ≈ 60 °C'],['Processor','automated, often overnight'],['Embed','tissue oriented in a mould of wax'],['Result','a solid paraffin block (FFPE)']]},
+ {s:6,name:'SECTIONING',hex:'microtome',c:C.y,desc:'The block moves past a sharp blade, shaving off ultra-thin sections.',rows:[['Instrument','rotary microtome'],['Thickness','≈ 3–5 µm (a cell is ≈ 10 µm)'],['Ribbon','sections stick together edge to edge'],['Water bath','≈ 40–45 °C flattens wrinkles'],['Pick-up','a section is floated onto a glass slide'],['Frozen','intra-op: cryostat, minutes not hours']]},
+ {s:10.5,name:'H&E STAINING',hex:'hematoxylin + eosin',c:C.pink,desc:'Two dyes make the transparent section visible in purple and pink.',rows:[['Dewax','xylene, then back to water'],['Hematoxylin','nuclei → blue-purple'],['Eosin','cytoplasm and stroma → pink'],['Coverslip','mounting medium + thin glass'],['Automated','stainers process racks of slides'],['Also','IHC and special stains for targets']]},
+ {s:13.5,name:'WHOLE-SLIDE SCANNING',hex:'brightfield',c:C.t,desc:'The scanner captures the slide as thousands of high-resolution tiles.',rows:[['Objective','20× (≈ 0.5 µm/px) or 40× (≈ 0.25 µm/px)'],['Focus map','focus points measured across the tissue'],['Capture','tile-by-tile or line-scan'],['Z-stack','optional, for thick or cytology samples'],['Time','≈ 1–3 min per slide at 40× *'],['Throughput','hundreds of slides per batch']]},
+ {s:18,name:'STITCHING + PYRAMID',hex:'gigapixel',c:C.pink,desc:'Tiles are stitched into one huge image, stored with smaller copies.',rows:[['Full size','≈ 100 000 × 80 000 pixels *'],['Pyramid','each level half the resolution'],['Why','fast zoom: load only the tiles you need'],['Size','≈ 1–3 GB compressed per slide *'],['Compression','JPEG or JPEG 2000 tiles'],['Formats','DICOM WSI or vendor files (SVS, NDPI…)']]},
+ {s:21.5,name:'VIEWING',hex:'deep zoom',c:C.g,desc:'The viewer fetches tiles from the right level as the pathologist zooms.',rows:[['Overview','whole section, find regions'],['5–10×','architecture: glands, stroma, tumour edge'],['20–40×','cells: nuclear size, shape, mitoses'],['Like','a microscope, without the glass'],['Remote','read from anywhere, share for second opinion']]},
+ {s:25.5,name:'AI ANALYSIS',hex:'computational pathology',c:C.r,desc:'Models analyse the slide patch by patch and highlight suspicious regions.',rows:[['Input','256 × 256 patches at 20× or 40×'],['Output','tumour probability per patch → heatmap'],['Also','nuclei detection, mitosis counting, grading'],['Biomarkers','IHC scoring (Ki-67, HER2, PD-L1)'],['Use','triage, second read, quantification'],['Human','pathologist confirms the diagnosis']]},
+ {s:28.5,name:'DICOM WSI',hex:'C-STORE / DICOMweb',c:C.y,desc:'Each pyramid level is a tiled, multi-frame DICOM instance.',rows:[['(0008,0060)','Modality SM (slide microscopy)'],['SOP class','VL Whole Slide Microscopy Image'],['','1.2.840.10008.5.1.4.1.1.77.1.6'],['(0020,9311)','Dimension organisation TILED_FULL'],['(0048,0006/7)','Total pixel matrix cols / rows'],['(0028,0008)','Number of frames = tiles'],['(0048,0105)','Optical path sequence'],['Network','C-STORE, or WADO-RS for single tiles']]},
+ {s:31.5,name:'DONE',hex:'jar → PACS',c:C.g,desc:'From a piece of tissue to a zoomable, shareable, AI-ready image.',rows:[['Wet lab','fix · process · embed · section · stain'],['Digital','scan · stitch · pyramid'],['Read','deep zoom, remote, AI-assisted'],['Store','DICOM WSI → PACS / VNA']]}];
+const rowEls=[];for(let i=0;i<8;i++){const y=918+i*25;rowEls.push([mk('text',{x:62,y,'font-size':15,fill:'#7b808a'},$('rows')),mk('text',{x:236,y,'font-size':15.5,fill:C.ink,class:'m'},$('rows'))])}
+let lastCard=-1,lastA='',lastB='';
+const setA=u=>{if(u!==lastA){$('imA').setAttribute('href',u);lastA=u}},setB=u=>{if(u!==lastB){$('imB').setAttribute('href',u);lastB=u}};
+const vis=(t,a,b)=>t<a||t>b?0:Math.min(cl((t-a)/.35),cl((b-t)/.35));
+const fpos=k=>{const l=LV[k],ps=l.w/BW,h=l.w*BH/BW;return[432+(F.x-(l.cx-l.w/2))/ps,214+(F.y-(l.cy-h/2))/ps]};
+const xf=(el,k,s)=>{const [fx,fy]=fpos(k);el.setAttribute('transform',`translate(${fx} ${fy}) scale(${s}) translate(${-fx} ${-fy})`)};
+
+function render(pt){const t=pt/K;
+  // scenes
+  const sv={A:vis(t,0,3),B:vis(t,3,6),C:vis(t,6,10.5),D:vis(t,10.5,13.5),E:vis(t,13.5,18),F:Math.max(vis(t,18,25.5)),H:vis(t,25.5,28.5),I:vis(t,28.5,33.6)};
+  for(const k in sv)S[k].setAttribute('opacity',sv[k].toFixed(2));
+  // A
+  {const p=ease((t-1)/1.4),x=lerp(125,305,p),y=lerp(380,375,p)-Math.sin(p*Math.PI)*90;S.Atis.setAttribute('transform',`translate(${x.toFixed(1)} ${(y+Math.sin(t*3)*3*(1-p)).toFixed(1)})`)}
+  // B
+  {const p=cl((t-3.2)/1.9),i=Math.min(2,Math.floor(p*3)),w=p*3-i,dip=Math.sin(cl(w)*Math.PI);S.Bcas.setAttribute('x',(85+i*108+w*30).toFixed(1));S.Bcas.setAttribute('y',(300+dip*70).toFixed(1));
+    S.Bcas.setAttribute('opacity',t<5.2?1:0);S.Bblock.setAttribute('opacity',cl((t-5.1)/.4).toFixed(2))}
+  // C microtome
+  {const cyc=.9,tc=t-6.2,ph=tc>0?((tc%cyc)/cyc):0,n=tc>0?Math.min(9,Math.floor(tc/cyc)):0;
+    const by=t<6.2?320:320+Math.sin(ph*Math.PI*2-Math.PI/2)*30+30;S.Cblk.setAttribute('transform',`translate(140 ${(by-25).toFixed(1)})`);
+    const slide=ph>.5?(ph-.5)*2:0;
+    S.Csec.forEach((s,i)=>{if(i>=n){s.setAttribute('opacity',0);return}const pos=(n-1-i)+ease(slide)*(i===n-1?0:0);let x=298+pos*17,y=357;
+      if(x>360){y=357+Math.min(80,(x-360)*2.2);x=Math.min(x,392)}s.setAttribute('transform',`translate(${x.toFixed(1)} ${y.toFixed(1)})`);s.setAttribute('opacity',1)});
+    const pk=cl((t-9.4)/.9);S.Cslide.setAttribute('opacity',pk>0?1:0);S.Cslide.setAttribute('transform',`translate(${lerp(340,330,pk)} ${lerp(440,330,ease(pk))})`)}
+  // D staining
+  {const p=cl((t-10.7)/2.6),i=Math.min(2,Math.floor(p*3)),w=p*3-i,dip=Math.sin(cl(w)*Math.PI);S.Dsl.setAttribute('transform',`translate(${(104+i*108).toFixed(1)} ${(330+dip*60).toFixed(1)})`);
+    const col=t<10.7+.6?'#eadbd0':t<10.7+1.45?'#8d6bb8':'#c77aa8';S.Dtis.setAttribute('fill',col);S.Dcov.setAttribute('opacity',t>12.6?1:0);svT.setAttribute('fill',col);svC.setAttribute('opacity',t>12.6?1:0)}
+  // E stage motion
+  const sp=cl((t-14)/3.6),ti=Math.min(TX*TY-1,Math.floor(sp*TX*TY)),cell=order[ti],ci=cell%TX,cj=Math.floor(cell/TX);
+  S.Estage.setAttribute('transform',`translate(${(215-(ci-2.5)*14).toFixed(1)} ${(424+(cj-3.5)*1.2).toFixed(1)})`);
+  S.Ebeam.setAttribute('opacity',t>=14&&t<17.6?.3:.08);
+  // F pyramid highlight
+  let lvl=-1;if(t>=21.5&&t<25.5)lvl=Math.min(4,Math.floor((t-21.5)/.9));
+  const hl=lvl<0?-1:4-lvl;S.Fl.forEach(([r,tx],i)=>{r.setAttribute('fill',i===hl?'#6b3a5a':'#3a2a35');r.setAttribute('stroke',i===hl?C.y:'#e89ac0');r.setAttribute('stroke-width',i===hl?3:2)});
+  // H
+  S.Hp.setAttribute('opacity',t>26.4?1:0);
+  // right box
+  $('slideView').setAttribute('opacity',(t>=9.6&&t<14.2?Math.min(cl((t-9.6)/.4),cl((14.2-t)/.4)):0).toFixed(2));
+  let A=null,Aop=0,B=null,Bop=0,il='',sub='',sub2='',scaleW=0;
+  if(t>=9.6&&t<13.8){il='the glass slide';sub=t<10.5?'one section on glass':t<12.6?'staining…':'stained + coverslipped'}
+  if(t>=13.8&&t<21.5){A=LU[0];Aop=cl((t-13.8)/.4);il=t<18?'scanning tile by tile':'stitched overview';sub=t<18?`tile ${ti+1} / ${TX*TY}`:'one gigapixel image'}
+  $('tiles').setAttribute('opacity',t>=13.8&&t<18?1:0);
+  tileEls.forEach((r,i)=>{const k=order.indexOf(i);r.setAttribute('opacity',t<14||k>ti?1:0)});
+  $('fov').setAttribute('opacity',t>=14&&t<17.6?1:0);$('fov').setAttribute('x',432+ci*40);$('fov').setAttribute('y',214+cj*37.5);
+  $('tgrid').setAttribute('opacity',t>=18&&t<21.5?1:t>=14&&t<18?.5:0);
+  if(t>=21.5&&t<25.5){const z=(t-21.5)/.9,k=Math.min(3,Math.floor(z)),p=ease(cl((z-k)*1.25));
+    if(z<4){A=LU[k];B=LU[k+1];const r=LV[k].w/LV[k+1].w;xf($('imA'),k,1+(r-1)*p);xf($('imB'),k+1,1/r+(1-1/r)*p);Aop=1;Bop=cl((p-.55)/.45)}else{A=LU[4];Aop=1;xf($('imA'),4,1)}
+    const kk=z>=4?4:p>.75?k+1:k;il=`deep zoom · ${MAG[kk]}`;sub=['whole section','tissue regions','glands + tumour edge','cells','nuclei'][kk];scaleW=kk}
+  else{$('imA').removeAttribute('transform');$('imB').removeAttribute('transform')}
+  if(t>=25.5){A=LU[t>=28.5?0:0];Aop=1;il=t<28.5?'AI tumour heatmap':'DICOM WSI';sub=t<28.5?'red = likely tumour':'';sub2=t<28.5?'yellow = likely benign tissue':''}
+  if(A)setA(A);if(B)setB(B);$('imA').setAttribute('opacity',Aop.toFixed(2));$('imB').setAttribute('opacity',(B&&t>=21.5&&t<25.1?Bop:0).toFixed(2));
+  $('heat').setAttribute('opacity',(vis(t,25.9,28.7)*.95).toFixed(2));
+  // scale bar
+  if(t>=21.5&&t<25.5){const k=scaleW,ps=LV[k].w/BW*10000;const nice=[2000,1000,500,100,20][k],px=nice/ps;$('sbar').setAttribute('width',px.toFixed(1));$('sbt').textContent=nice>=1000?nice/1000+' mm':nice+' µm';$('scale').setAttribute('opacity',1)}else $('scale').setAttribute('opacity',0);
+  $('iL').textContent=il;$('iSub').textContent=sub;$('iSub2').textContent=sub2;
+  $('frame').setAttribute('stroke',t>=28.5?C.y:t>=21.5?C.g:'#3a3e46');
+  $('ov').setAttribute('opacity',cl((t-28.7)/.5).toFixed(2));
+  $('pacs').setAttribute('opacity',cl((t-29.2)/.6).toFixed(2));
+  envs.forEach((g,i)=>{const p=(t-29.6-i*.45)/1.1;if(p>=0&&p<=1){const e=ease(p);g.setAttribute('transform',`translate(${(552+169*e).toFixed(1)} ${(380-14*e).toFixed(1)})`);g.setAttribute('opacity',(cl(p*6)*cl((1-p)*6)).toFixed(2))}else g.setAttribute('opacity',0)});
+  $('sL').textContent=t<3?'specimen into formalin, then a cassette':t<6?'tissue processor, then a wax block':t<10.5?'microtome → ribbon → water bath → slide':t<13.5?'stain: hematoxylin, eosin, coverslip':t<18?'whole-slide scanner':t<25.5?'image pyramid':t<28.5?'patch-based AI':t<31.5?'DICOM storage':'';
+  // workflow
+  let wi=0;WF.forEach(([s],i)=>{if(t>=s)wi=i});
+  wfEls.forEach((s,i)=>{const done=i<wi||t>=33,on=i===wi&&t<33;s.c.setAttribute('stroke',done?C.g:on?C.y:C.dark);s.c.setAttribute('fill',done?C.g:on?C.y:'none');s.tk.setAttribute('opacity',done?1:0);s.t.setAttribute('fill',on?C.ink:done?'#b9bcc4':C.dark);s.t.setAttribute('font-weight',on?700:500)});
+  // card
+  let k=0;CARDS.forEach((c,i)=>{if(t>=c.s)k=i});const cd=CARDS[k];
+  if(k!==lastCard){lastCard=k;$('cT').textContent=cd.name;$('cT').setAttribute('fill',cd.c);$('cH').textContent=cd.hex;$('cD').textContent=cd.desc;
+    rowEls.forEach(([a,b],i)=>{const r=cd.rows[i];a.textContent=r?r[0]:'';b.textContent=r?r[1]:''})}
+  rowEls.forEach(([a,b],i)=>{const o=cl((t-cd.s-.15-i*.1)/.25).toFixed(2);a.setAttribute('opacity',o);b.setAttribute('opacity',o)});
+}
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let t=reduce?8*K:0,playing=!reduce,speed=1,last=performance.now();
+const play=$('play'),scrub=$('scrub'),sp=$('sp');
+function setPlay(v){playing=v;play.textContent=v?'❚❚ Pause':'▶ Play';play.setAttribute('aria-label',v?'Pause':'Play')}
+setPlay(playing);
+play.addEventListener('click',()=>setPlay(!playing));
+scrub.addEventListener('input',()=>{t=+scrub.value;render(t)});
+sp.addEventListener('click',()=>{speed=speed===1?2:speed===2?.5:1;sp.textContent=speed+'×'});
+document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{t=+b.dataset.t*K;render(t);scrub.value=t}));
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='INPUT'){e.preventDefault();setPlay(!playing)}});
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){t+=dt*speed;if(t>T*K)t=0;scrub.value=t;render(t)}
+  requestAnimationFrame(loop)}
+render(t);scrub.value=t;requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

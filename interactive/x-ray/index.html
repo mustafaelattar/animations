@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X-ray Image Acquisition</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm technical explainer, same series as the DICOM clips.
+   IDEA: the imaging chain drawn top-to-bottom like the real room: tube above, patient, detector below.
+   PICTURE: photons leave the focal spot and are transmitted, absorbed or scattered; the panel reads out a real computed projection that is then processed step by step.
+   COLOUR and TYPE: black field; yellow = X-ray photons/active, coral = scatter, green = detected/done, teal = data. Inter + JetBrains Mono.
+   LAYOUT: physics column left, image + processing list right, detail card below, credit footer. */
+:root{color-scheme:dark;--bg:#000;--ink:#e9eaee;--dim:#7b808a;--line:#3a3e46;--y:#f5cf3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 12px 32px}
+svg#stage{display:block;width:100%;height:auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button{font:600 15px Inter,sans-serif;color:var(--ink);background:#15171b;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#5a5f69}
+button:focus-visible,input:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+#play{min-width:96px}
+input[type=range]{flex:1 1 200px;accent-color:var(--y);height:44px}
+.note{color:var(--dim);font-size:13px;margin-top:12px}
+text{font-family:Inter,system-ui,sans-serif}
+.m{font-family:"JetBrains Mono",ui-monospace,monospace}
+</style>
+</head>
+<body>
+<main>
+<svg id="stage" viewBox="0 0 760 1266" role="img" aria-label="Animated diagram of X-ray image acquisition: X-ray tube, filter and collimator, attenuation in the patient, anti-scatter grid, flat-panel detector, then image processing steps from raw signal to a DICOM image sent to PACS.">
+  <defs>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <clipPath id="profClip"><rect id="profR" x="80" y="670" width="0" height="110"/></clipPath>
+    <clipPath id="imgClip"><rect id="imgR" x="432" y="214" width="240" height="0"/></clipPath>
+    <linearGradient id="beamG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5cf3a" stop-opacity=".22"/><stop offset="1" stop-color="#f5cf3a" stop-opacity=".04"/></linearGradient>
+  </defs>
+
+  <text x="380" y="86" text-anchor="middle" font-size="72" font-weight="800" fill="#f5cf3a" letter-spacing="-1">X-ray Imaging</text>
+  <text x="380" y="132" text-anchor="middle" font-size="34" font-weight="700" fill="#f5cf3a">(Acquisition &amp; Construction)</text>
+  <text x="380" y="172" text-anchor="middle" font-size="16" font-weight="600" fill="#b9bcc4" letter-spacing="4">TUBE · PATIENT · DETECTOR · PROCESSING</text>
+
+  <!-- left labels -->
+  <g font-size="13" font-weight="600" class="m">
+    <text id="lb0" x="14" y="262" fill="#5c616b">tube</text>
+    <text id="lb1" x="14" y="336" fill="#5c616b">beam</text>
+    <text id="lb2" x="14" y="494" fill="#5c616b">patient</text>
+    <text id="lb3" x="14" y="600" fill="#5c616b">grid</text>
+    <text id="lb4" x="14" y="634" fill="#5c616b">detector</text>
+    <text id="lb5" x="14" y="726" fill="#5c616b">profile</text>
+  </g>
+
+  <!-- beam -->
+  <polygon id="beam" points="240,262 397,630 83,630" fill="url(#beamG)" opacity="0"/>
+
+  <!-- tube -->
+  <rect x="70" y="214" width="280" height="88" rx="40" fill="#0b0c0e" stroke="#8a8f99" stroke-width="3"/>
+  <path d="M120 244 h26 v28 h-26" fill="none" stroke="#b9bcc4" stroke-width="3"/>
+  <path id="fil" d="M128 252 l4 6 l4 -6 l4 6 l4 -6" fill="none" stroke="#6b707a" stroke-width="2.5" stroke-linejoin="round"/>
+  <polygon points="240,234 262,224 262,292 240,282" fill="#2a2d33" stroke="#b9bcc4" stroke-width="3" stroke-linejoin="round"/>
+  <line id="anodeSpin" x1="251" y1="230" x2="251" y2="287" stroke="#8a8f99" stroke-width="2" stroke-dasharray="5 6"/>
+  <rect x="262" y="251" width="66" height="14" rx="3" fill="none" stroke="#b9bcc4" stroke-width="3"/>
+  <g id="elec"></g>
+  <circle id="focal" cx="240" cy="258" r="6" fill="#f5cf3a" filter="url(#glow)" opacity="0"/>
+  <text x="133" y="292" text-anchor="middle" font-size="12" fill="#7b808a">cathode −</text>
+  <text x="296" y="292" text-anchor="middle" font-size="12" fill="#7b808a">anode +</text>
+  <text id="kv" x="362" y="250" font-size="14" font-weight="700" class="m" fill="#5c616b">120 kVp</text>
+  <text id="ma" x="362" y="272" font-size="14" font-weight="700" class="m" fill="#5c616b">2.5 mAs</text>
+
+  <!-- filter + collimator -->
+  <rect x="214" y="310" width="52" height="7" fill="#9a9ea8"/>
+  <text x="274" y="318" font-size="12" fill="#7b808a">Al filter</text>
+  <rect x="160" y="330" width="47" height="15" fill="#4a4e56" stroke="#8a8f99" stroke-width="2"/>
+  <rect x="273" y="330" width="47" height="15" fill="#4a4e56" stroke="#8a8f99" stroke-width="2"/>
+  <text x="328" y="342" font-size="12" fill="#7b808a">collimator</text>
+
+  <!-- patient (axial cross-section of chest) -->
+  <ellipse cx="240" cy="490" rx="92" ry="62" fill="#1b1d21" stroke="#6b707a" stroke-width="2.5"/>
+  <ellipse cx="240" cy="490" rx="82" ry="55" fill="none" stroke="#8a8f99" stroke-width="4" stroke-dasharray="10 9"/>
+  <ellipse cx="198" cy="478" rx="34" ry="28" fill="#060708" stroke="#3a3e46" stroke-width="2"/>
+  <ellipse cx="282" cy="478" rx="34" ry="28" fill="#060708" stroke="#3a3e46" stroke-width="2"/>
+  <ellipse cx="262" cy="500" rx="26" ry="24" fill="#33363d" stroke="#555a62" stroke-width="2"/>
+  <ellipse cx="240" cy="434" rx="14" ry="6" fill="#9a9ea8"/>
+  <circle cx="240" cy="535" r="15" fill="#c9ccd3"/>
+  <text x="190" y="482" text-anchor="middle" font-size="12" fill="#6b707a">lung</text>
+  <text x="262" y="504" text-anchor="middle" font-size="12" fill="#9a9ea8">heart</text>
+  <text x="259" y="546" font-size="12" fill="#9a9ea8">spine</text>
+
+  <!-- grid -->
+  <g id="grid" stroke="#6b707a" stroke-width="2"></g>
+  <!-- detector -->
+  <rect id="csi" x="80" y="610" width="320" height="16" rx="3" fill="#0e2a28" stroke="#5fc8c0" stroke-width="2"/>
+  <text x="88" y="622" font-size="12" font-weight="600" fill="#5fc8c0">CsI(Tl)</text>
+  <rect x="80" y="628" width="320" height="20" rx="3" fill="#111317" stroke="#6b707a" stroke-width="2"/>
+  <text x="88" y="642" font-size="12" font-weight="600" fill="#9a9ea8">a-Si / TFT</text>
+  <g id="cells"></g>
+  <rect id="sweep" x="80" y="627" width="4" height="22" fill="#f5cf3a" opacity="0"/>
+  <g id="hits"></g>
+
+  <!-- profile -->
+  <text x="80" y="666" font-size="12" fill="#7b808a">transmitted intensity across the detector</text>
+  <line x1="80" y1="770" x2="400" y2="770" stroke="#3a3e46" stroke-width="2"/>
+  <g clip-path="url(#profClip)"><path id="prof" fill="none" stroke="#7ed6a0" stroke-width="2.5" stroke-linejoin="round"/></g>
+  <text x="400" y="790" text-anchor="end" font-size="13" class="m" fill="#7b808a">I(x) = I₀·e^(−∫μ dx)</text>
+
+  <g id="ph"></g>
+
+  <!-- image -->
+  <rect x="432" y="214" width="240" height="300" rx="6" fill="#08090a" stroke="#3a3e46" stroke-width="2"/>
+  <text id="wait" x="552" y="368" text-anchor="middle" font-size="14" fill="#5c616b">waiting for exposure…</text>
+  <g clip-path="url(#imgClip)">
+    <image id="imA" x="432" y="214" width="240" height="300" preserveAspectRatio="none"/>
+    <image id="imB" x="432" y="214" width="240" height="300" preserveAspectRatio="none" opacity="0"/>
+  </g>
+  <rect id="frame" x="432" y="214" width="240" height="300" rx="6" fill="none" stroke="#3a3e46" stroke-width="2"/>
+  <g id="ov" font-size="12" class="m" fill="#e9eaee" opacity="0">
+    <text x="440" y="230">HASSAN^MONA *</text><text x="440" y="246">ID EG-104233 *</text>
+    <text x="440" y="504">DX · CHEST PA</text><text x="664" y="504" text-anchor="end">120 kVp *</text>
+  </g>
+  <g id="pacs" opacity="0" fill="none" stroke="#9a9ea8" stroke-width="2">
+    <rect x="690" y="330" width="54" height="16" rx="4"/><rect x="690" y="350" width="54" height="16" rx="4"/><rect x="690" y="370" width="54" height="16" rx="4"/>
+    <text x="717" y="404" text-anchor="middle" font-size="13" fill="#c9ccd3" stroke="none" font-weight="600">PACS</text>
+  </g>
+  <g id="env" opacity="0">
+    <rect x="-20" y="-14" width="40" height="28" rx="5" fill="#0b0d0f" stroke="#7ed6a0" stroke-width="3"/>
+    <path d="M-18 -11 L0 3 L18 -11" fill="none" stroke="#7ed6a0" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+  <g id="steps"></g>
+
+  <!-- card -->
+  <rect x="36" y="812" width="688" height="384" rx="16" fill="#0b0c0e" stroke="#26292e" stroke-width="2"/>
+  <text id="cT" x="62" y="852" font-size="22" font-weight="700" class="m"></text>
+  <text id="cH" x="698" y="852" text-anchor="end" font-size="15" class="m" fill="#7b808a"></text>
+  <text id="cD" x="62" y="880" font-size="16" fill="#b9bcc4"></text>
+  <g id="rows"></g>
+
+  <g id="credit">
+    <line x1="230" y1="1220" x2="530" y2="1220" stroke="#26292e" stroke-width="2"/>
+    <text x="380" y="1250" text-anchor="middle" font-size="18"><tspan font-weight="700" fill="#e9eaee">Mustafa Elattar</tspan><tspan fill="#5c616b">  ·  </tspan><tspan class="m" font-weight="600" fill="#f5cf3a">animations.melattar.com</tspan></text>
+  </g>
+</svg>
+
+<div class="bar">
+  <button id="play" type="button" aria-label="Pause">❚❚ Pause</button>
+  <input id="scrub" type="range" min="0" max="56" step="any" value="0" aria-label="Timeline">
+  <button id="sp" type="button" aria-label="Playback speed">1×</button>
+</div>
+<div class="bar">
+  <button type="button" data-t="0">Tube</button>
+  <button type="button" data-t="3">Beam</button>
+  <button type="button" data-t="5.5">Patient</button>
+  <button type="button" data-t="11">Grid</button>
+  <button type="button" data-t="13.5">Detector</button>
+  <button type="button" data-t="16.6">Raw image</button>
+  <button type="button" data-t="24.8">Log transform</button>
+  <button type="button" data-t="32.6">DICOM</button>
+</div>
+<p class="note">The radiograph is computed live from a simple chest phantom (projection, panel gain/offset, noise, dead pixels, then the processing chain), so it is illustrative, not a patient image. Exposure values, patient details and tag values marked * are samples; DICOM tags and SOP class UIDs are real. Space toggles play.</p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const mk=(tag,at,parent)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(parent)parent.appendChild(e);return e};
+const K=1.4,T=40;
+const C={y:'#f5cf3a',g:'#7ed6a0',t:'#5fc8c0',r:'#f2907e',dim:'#8a8f99',dark:'#5c616b',ink:'#e9eaee'};
+const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const FS={x:240,y:262},DY=630,GY=596;
+
+// attenuation map of the axial phantom (per px)
+function mu(x,y){
+  const bx=(x-240)/92,by=(y-490)/62,rr=bx*bx+by*by;if(rr>1)return 0;
+  let m=.011;
+  for(const lx of[198,282]){const dx=(x-lx)/34,dy=(y-478)/28;if(dx*dx+dy*dy<1)m=.0015}
+  {const dx=(x-262)/26,dy=(y-500)/24;if(dx*dx+dy*dy<1)m=.013}
+  {const dx=(x-240)/14,dy=(y-434)/6;if(dx*dx+dy*dy<1)m=.03}
+  {const dx=x-240,dy=y-535;if(dx*dx+dy*dy<225)m=.05}
+  const r=Math.sqrt(rr*(92*92)/(82*82));
+  if(Math.abs(Math.sqrt(((x-240)/82)**2+((y-490)/55)**2)-1)<.04){const a=Math.atan2(y-490,x-240);if(Math.cos(a*12.4)>-.05)m=.035}
+  return m;
+}
+// profile along rays
+(function(){let d='';
+  for(let x=83;x<=397;x+=2){let P=0;const n=300;for(let i=0;i<n;i++){const f=i/n,px=FS.x+(x-FS.x)*f,py=FS.y+(DY-FS.y)*f;P+=mu(px,py)}
+    const len=Math.hypot(x-FS.x,DY-FS.y)/n;const Tr=Math.exp(-P*len);d+=(d?'L':'M')+x+' '+(768-86*Tr).toFixed(1)}
+  $('prof').setAttribute('d',d)})();
+// grid lines (focused)
+for(let x=86;x<=396;x+=7){const x2=240+(x-240)*(604-262)/(588-262);mk('line',{x1:x,y1:588,x2:x2.toFixed(1),y2:604},$('grid'))}
+// detector cells
+const cells=[];for(let i=0;i<16;i++){const x=170+i*14;cells.push(mk('rect',{x,y:632,width:11,height:12,rx:2,fill:'#1b1d21'},$('cells')))}
+const cellT=cells.map((c,i)=>{const x=175.5+i*14;let P=0;const n=200;for(let k=0;k<n;k++){const f=k/n;P+=mu(FS.x+(x-FS.x)*f,FS.y+(DY-FS.y)*f)}return Math.exp(-P*Math.hypot(x-FS.x,DY-FS.y)/n)});
+// electrons
+const elec=[...Array(8)].map(()=>mk('circle',{r:2.6,fill:'#5fc8c0',opacity:0},$('elec')));
+
+// photons
+const SPEED=420,phot=[];
+for(let i=0;i<320;i++){
+  const em=3.3+i*(12.4/320)+rnd()*.03, xd=85+rnd()*310;
+  const dx=xd-FS.x,dy=DY-FS.y,L=Math.hypot(dx,dy);
+  let hit=null;
+  for(let s=0;s<L;s+=2){const px=FS.x+dx*s/L,py=FS.y+dy*s/L,m=mu(px,py);if(m>0&&rnd()<m*2*.75){hit={x:px,y:py,m,s};break}}
+  const p={em,segs:[],fate:'pass'};
+  if(!hit){p.segs.push([FS.x,FS.y,xd,612]);}
+  else if(hit.m>=.03||rnd()<.3){p.fate='abs';p.segs.push([FS.x,FS.y,hit.x,hit.y])}
+  else{p.fate='sct';p.segs.push([FS.x,FS.y,hit.x,hit.y]);
+    const ang=(rnd()<.5?-1:1)*(.45+rnd()*.7),ex=cl(hit.x+Math.tan(ang)*(GY-hit.y),86,394);
+    p.segs.push([hit.x,hit.y,ex,GY])}
+  p.dur=p.segs.map(s=>Math.hypot(s[2]-s[0],s[3]-s[1])/SPEED);p.life=p.dur.reduce((a,b)=>a+b,0);
+  phot.push(p)}
+const phEls=[...Array(60)].map(()=>mk('circle',{r:3,opacity:0},$('ph')));
+const flEls=[...Array(30)].map(()=>mk('circle',{r:4,fill:'none','stroke-width':2,opacity:0},$('hits')));
+
+// ---- image pipeline (computed) ----
+const W=192,H=240;
+function Pimg(u,v){
+  let p=0;const hw=v<.07?.11:v<.2?.11+(v-.07)/.13*.33:.44-Math.max(0,v-.88)*.4;
+  const d=Math.abs(u-.5)/hw;if(d<1)p+=2.3*Math.sqrt(1-d*d);
+  if(d<1){
+  for(const s of[-1,1]){const dx=(u-(.5+s*.2))/.16,dy=(v-.48)/.32,r=dx*dx+dy*dy;if(r<1&&v<.78)p-=1.55*Math.sqrt(1-r)}
+  {const dx=(u-.56)/.17,dy=(v-.64)/.14,r=dx*dx+dy*dy;if(r<1)p+=.95*Math.sqrt(1-r)}
+  if(Math.abs(u-.5)<.075&&v>.08)p+=.45;
+  if(Math.abs(u-.5)<.038)p+=.85+(Math.cos(v*72)>.55?.28:0);
+  const du=Math.abs(u-.5);
+  if(du>.05&&du<.43)for(let k=0;k<10;k++){const vc=.15+k*.062+.085*Math.sin(Math.PI*(du-.05)/.4);if(Math.abs(v-vc)<.0085)p+=.32}
+  for(const s of[-1,1]){const e=(u-.5)*s;if(e>.04&&e<.31){const vc=.16-.06*(e-.04)/.27;if(Math.abs(v-vc)<.012)p+=.75}}
+  }
+  return Math.max(0,p)}
+const N=W*H,Pm=new Float32Array(N);
+for(let y=0;y<H;y++)for(let x=0;x<W;x++)Pm[y*W+x]=Pimg(x/W,y/H);
+const g=new Float32Array(N),off=new Float32Array(N),raw=new Float32Array(N),bad=new Uint8Array(N);
+const gauss=()=>{let a=0;for(let i=0;i<4;i++)a+=rnd();return (a-2)*1.22};
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;
+  g[i]=1+.13*Math.sin(x*.07+y*.012)+((y>>4)&1?.05:-.05)+.05*Math.cos(x*.6);
+  off[i]=.05+.025*Math.sin(y*.45)+.01*((x>>5)&1);
+  const I=Math.exp(-Pm[i]);raw[i]=g[i]*I+off[i]+.012*gauss();
+  if(rnd()<.004){bad[i]=1;raw[i]=rnd()<.5?0:1.3}
+  if(x===131||y===97&&x>40&&x<150){bad[i]=1;raw[i]=0}}
+const corr=new Float32Array(N),fix=new Float32Array(N),lg=new Float32Array(N),enh=new Float32Array(N),lut=new Float32Array(N);
+for(let i=0;i<N;i++)corr[i]=(raw[i]-off[i])/g[i];
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;
+  if(!bad[i]){fix[i]=corr[i];continue}
+  const nb=[];for(let r=1;r<4&&nb.length<4;r++)for(const [ax,ay] of[[r,0],[-r,0],[0,r],[0,-r]]){const xx=x+ax,yy=y+ay;if(xx>=0&&yy>=0&&xx<W&&yy<H&&!bad[yy*W+xx])nb.push(corr[yy*W+xx])}
+  nb.sort((a,b)=>a-b);fix[i]=nb.length?nb[nb.length>>1]:0}
+for(let i=0;i<N;i++)lg[i]=-Math.log(Math.max(fix[i],.004));
+function blur(src,r){const a=new Float32Array(N),b=new Float32Array(N);
+  for(let y=0;y<H;y++){let s=0;for(let x=-r;x<=r;x++)s+=src[y*W+cl(x,0,W-1)];for(let x=0;x<W;x++){a[y*W+x]=s/(2*r+1);s+=src[y*W+cl(x+r+1,0,W-1)]-src[y*W+cl(x-r,0,W-1)]}}
+  for(let x=0;x<W;x++){let s=0;for(let y=-r;y<=r;y++)s+=a[cl(y,0,H-1)*W+x];for(let y=0;y<H;y++){b[y*W+x]=s/(2*r+1);s+=a[cl(y+r+1,0,H-1)*W+x]-a[cl(y-r,0,H-1)*W+x]}}
+  return b}
+const sm=blur(lg,1),lo=blur(lg,14);
+for(let i=0;i<N;i++)enh[i]=lo[i]*.6+(sm[i]-lo[i])*1.7;
+const sorted=Float32Array.from(enh).sort(),c0=sorted[Math.floor(N*.6)],w0=(sorted[Math.floor(N*.98)]-sorted[Math.floor(N*.3)])/5;
+for(let i=0;i<N;i++)lut[i]=1/(1+Math.exp(-(enh[i]-c0)/w0));
+function toURL(arr,lo,hi){const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d'),im=cx.createImageData(W,H);
+  for(let i=0;i<N;i++){const v=Math.round(255*cl((arr[i]-lo)/(hi-lo)));im.data[4*i]=im.data[4*i+1]=im.data[4*i+2]=v;im.data[4*i+3]=255}
+  cx.putImageData(im,0,0);return cv.toDataURL()}
+const pct=(a,q)=>{const s=Float32Array.from(a).sort();return s[Math.floor(q*(s.length-1))]};
+const IMG=[toURL(raw,0,1.3),toURL(corr,0,1.05),toURL(fix,0,1.05),toURL(lg,0,pct(lg,.995)),toURL(enh,pct(enh,.02),pct(enh,.995)),toURL(lut,0,1)];
+
+const STEPS=[[16.6,'Raw detector signal'],[19.6,'Offset + gain correction'],[22.2,'Defect pixel correction'],[24.8,'Log transform −ln(I/I₀)'],[27.4,'Multi-scale enhancement'],[30.0,'Window / LUT'],[32.6,'DICOM DX object'],[35.2,'C-STORE → PACS']];
+const stEls=STEPS.map(([s,n],i)=>{const y=560+i*30;return{c:mk('circle',{cx:446,cy:y-5,r:7,fill:'none','stroke-width':2.5,stroke:C.dark},$('steps')),tk:mk('path',{d:`M442 ${y-5} l3 3 l5 -6`,fill:'none',stroke:'#000','stroke-width':2.2,opacity:0},$('steps')),t:Object.assign(mk('text',{x:462,y,'font-size':15,fill:C.dark},$('steps')),{textContent:n})}});
+
+const CARDS=[
+ {s:0,name:'X-RAY TUBE',hex:'kVp · mA',c:C.y,desc:'Electrons boil off a hot filament and slam into a tungsten anode.',rows:[['Cathode','tungsten filament, heated → electrons'],['Tube current','mA: how many electrons → quantity'],['Tube voltage','kVp, 50–150 kV: energy → penetration'],['Exposure','mAs = mA × time'],['Anode','rotating tungsten disk, spreads the heat'],['Efficiency','≈ 1 % X-rays, ≈ 99 % heat'],['Spectrum','bremsstrahlung + W lines at 59 / 67 keV']]},
+ {s:3,name:'FILTER + COLLIMATOR',hex:'beam shaping',c:C.y,desc:'Remove useless low-energy photons, then shape the beam to the anatomy.',rows:[['Filter','aluminium, ≥ 2.5 mm Al total'],['Why','soft photons add skin dose, not image'],['Effect','beam hardening: mean energy rises'],['Collimator','lead jaws shape the field'],['Light field','shows where the beam will land'],['Smaller field','less dose and less scatter'],['Distance','chest SID typically 180 cm']]},
+ {s:5.5,name:'ATTENUATION',hex:'in the patient',c:C.t,desc:'Each photon is transmitted, absorbed or scattered inside the body.',rows:[['Beer–Lambert','I = I₀·e^(−μx)'],['Absorbed','photoelectric, ∝ Z³/E³: bone, iodine'],['Scattered','Compton: changes direction'],['Transmitted','these photons form the image'],['Lungs (air)','low μ → many photons through'],['Spine (bone)','high μ → few photons through'],['Projection','each pixel = ∑μ along one ray']]},
+ {s:11,name:'ANTI-SCATTER GRID',hex:'scatter removal',c:C.r,desc:'Lead strips aimed at the focal spot stop most scattered photons.',rows:[['Grid ratio','strip height : gap, e.g. 10:1'],['Focused','strips tilt toward the focal spot'],['Removes','most scattered photons'],['Cost','more dose needed (Bucky factor)'],['Grid lines','moving grid or software suppression'],['Often skipped','thin body parts, children']]},
+ {s:13.5,name:'FLAT-PANEL DETECTOR',hex:'indirect DR',c:C.g,desc:'X-rays → light → charge → digital pixel values, read row by row.',rows:[['Scintillator','CsI(Tl) needles: X-ray → light'],['Photodiode','amorphous silicon: light → charge'],['TFT array','switches read out one row at a time'],['ADC','14–16-bit pixel values'],['Pixel pitch','≈ 100–150 µm'],['Direct DR','a-Se: X-ray → charge, no light step'],['Older CR','phosphor plate + laser reader']]},
+ {s:16.6,name:'RAW IMAGE',hex:'for processing',c:C.dim,desc:'Straight off the panel: bright where many photons arrived.',rows:[['Bright','air and lungs (high transmission)'],['Dark','bone, heart (low transmission)'],['Offset','dark signal in every pixel'],['Gain','each pixel has its own sensitivity'],['Defects','dead pixels and lines'],['DICOM','can be kept as “For Processing”']]},
+ {s:19.6,name:'OFFSET + GAIN',hex:'flat-field',c:C.t,desc:'Subtract a dark frame, then divide by a flat-field frame.',rows:[['Formula','(raw − dark) ÷ (flat − dark)'],['Dark frame','read-out with no X-rays'],['Flat frame','uniform exposure, no patient'],['When','captured during panel calibration'],['Removes','fixed-pattern noise and banding']]},
+ {s:22.2,name:'DEFECT CORRECTION',hex:'bad pixel map',c:C.t,desc:'Known bad pixels and lines are filled in from their neighbours.',rows:[['Defect map','stored for each panel'],['Fix','median of good neighbours'],['Why','every panel has some dead pixels'],['Also','grid-line and line-noise suppression']]},
+ {s:24.8,name:'LOG TRANSFORM',hex:'−ln(I/I₀)',c:C.y,desc:'Turns exponential intensity into ∑μ, so bone becomes white.',rows:[['Before','I = I₀·e^(−∑μx), exponential'],['After','−ln(I/I₀) = ∑μx, linear in tissue'],['Display','high attenuation = white'],['Outside body','unattenuated beam → black'],['Exposure index','EI measured here to check dose']]},
+ {s:27.4,name:'ENHANCEMENT',hex:'multi-scale',c:C.t,desc:'Boost fine detail and even out the large density differences.',rows:[['Split','image into frequency bands'],['Fine bands','boosted: edges, vessels, bone detail'],['Coarse band','compressed: lungs vs mediastinum'],['Noise','reduced in the finest band'],['Recipe','vendor-specific, tuned per body part']]},
+ {s:30,name:'WINDOW / LUT',hex:'for presentation',c:C.t,desc:'A look-up table maps values to the grey levels shown on screen.',rows:[['LUT','S-shaped contrast curve'],['Window','centre and width'],['Output','the “For Presentation” image'],['Stored','12–16-bit values'],['Viewer','radiologist can re-window later']]},
+ {s:32.6,name:'DICOM DX OBJECT',hex:'pixels + metadata',c:C.y,desc:'Pixels and acquisition details are wrapped into a DICOM file.',rows:[['(0008,0060)','Modality DX'],['(0008,0016)','DX Image Storage – For Presentation'],['','1.2.840.10008.5.1.4.1.1.1.1'],['For Processing','1.2.840.10008.5.1.4.1.1.1.1.1'],['(0018,0060)','KVP 120 *'],['(0018,1153)','Exposure in µAs 2500 *'],['(0018,1411)','Exposure index 400 *'],['(0018,5101)','View position PA']]},
+ {s:35.2,name:'C-STORE → PACS',hex:'DICOM network',c:C.g,desc:'The modality sends the image to the PACS, as in the C-STORE clip.',rows:[['Association','DX Image Storage context'],['Transfer','C-STORE-RQ in P-DATA-TF PDUs'],['Response','C-STORE-RSP 0x0000 Success'],['Then','radiologist reads it on a workstation']]},
+ {s:37.6,name:'DONE',hex:'tube → PACS',c:C.g,desc:'From electrons to a stored, readable radiograph.',rows:[['Acquire','tube → filter → patient → grid → panel'],['Construct','correct → log → enhance → LUT'],['Store','DICOM DX → C-STORE → PACS'],['No reconstruction','one projection (CT needs hundreds)'],['Loop','restarts']]}];
+const rowEls=[];for(let i=0;i<8;i++){const y=918+i*25;rowEls.push([mk('text',{x:62,y,'font-size':15,fill:'#7b808a'},$('rows')),mk('text',{x:236,y,'font-size':15.5,fill:C.ink,class:'m'},$('rows'))])}
+let lastCard=-1,lastA=-1,lastB=-1;
+
+function render(pt){const t=pt/K;
+  const expo=t>=.3&&t<16;
+  // left labels
+  const LB=[[0,3],[3,5.5],[5.5,11],[11,13.5],[13.5,16.6],[5.5,11]];
+  LB.forEach(([a,b],i)=>$('lb'+i).setAttribute('fill',t>=a&&t<b?C.y:C.dark));
+  $('kv').setAttribute('fill',expo?C.y:C.dark);$('ma').setAttribute('fill',expo?C.y:C.dark);
+  // tube
+  const heat=cl(t/.8)*(t<16.3?1:cl((16.8-t)/.5));
+  $('fil').setAttribute('stroke',heat>.05?`rgba(242,144,126,${.4+.6*heat})`:'#6b707a');
+  $('fil').setAttribute('filter',heat>.3?'url(#glow)':'');
+  elec.forEach((e,i)=>{const ph=((t*1.6+i/8)%1);e.setAttribute('cx',(150+86*ph).toFixed(1));e.setAttribute('cy',(258+Math.sin(i*2.3)*3).toFixed(1));e.setAttribute('opacity',expo&&t>.6?(ph<.9?1:0):0)});
+  $('focal').setAttribute('opacity',expo&&t>.9?(.7+.3*Math.sin(t*20)).toFixed(2):0);
+  $('anodeSpin').setAttribute('stroke-dashoffset',(-t*60).toFixed(1));
+  $('beam').setAttribute('opacity',(t>=3.1&&t<16?cl((t-3.1)/.6):0).toFixed(2));
+  // photons
+  let pi=0,fi=0;
+  for(const p of phot){const a=t-p.em;if(a<0||a>p.life+.35)continue;
+    if(a<=p.life){let acc=0,k=0;while(k<p.dur.length-1&&a>acc+p.dur[k]){acc+=p.dur[k];k++}
+      const f=cl((a-acc)/p.dur[k]),s=p.segs[k];
+      if(pi<phEls.length){const e=phEls[pi++];e.setAttribute('cx',(s[0]+(s[2]-s[0])*f).toFixed(1));e.setAttribute('cy',(s[1]+(s[3]-s[1])*f).toFixed(1));
+        e.setAttribute('fill',k>0?C.r:C.y);e.setAttribute('opacity',1)}}
+    else if(fi<flEls.length){const s=p.segs[p.segs.length-1],q=(a-p.life)/.35,e=flEls[fi++];
+      e.setAttribute('cx',s[2].toFixed(1));e.setAttribute('cy',s[3].toFixed(1));e.setAttribute('r',(3+8*q).toFixed(1));
+      e.setAttribute('stroke',p.fate==='pass'?C.g:C.r);e.setAttribute('opacity',(1-q).toFixed(2))}}
+  for(;pi<phEls.length;pi++)phEls[pi].setAttribute('opacity',0);
+  for(;fi<flEls.length;fi++)flEls[fi].setAttribute('opacity',0);
+  $('csi').setAttribute('filter',t>=4&&t<16?'url(#glow)':'');
+  // profile + cells
+  $('profR').setAttribute('width',(320*cl((t-5.5)/5)).toFixed(1));
+  const acc=cl((t-4)/11);
+  const sw=cl((t-15)/1.6);
+  cells.forEach((c,i)=>{const lit=t<15?acc:(i/16<sw?1:acc);const v=Math.round(30+200*cellT[i]*lit);c.setAttribute('fill',t>=37.6?'#1b1d21':`rgb(${v},${v},${v})`)});
+  $('sweep').setAttribute('x',(80+316*sw).toFixed(1));$('sweep').setAttribute('opacity',t>=15&&t<16.6?1:0);
+  // image
+  $('imgR').setAttribute('height',(300*cl((t-15)/1.6)).toFixed(1));
+  $('wait').textContent=t<15?'waiting for exposure…':'';
+  let si=-1;STEPS.forEach(([s],i)=>{if(t>=s)si=i});
+  const imgIdx=Math.min(Math.max(si,0),5),prevIdx=Math.max(0,Math.min(si-1,5));
+  if(imgIdx!==lastA){$('imA').setAttribute('href',IMG[imgIdx]);lastA=imgIdx}
+  if(prevIdx!==lastB){$('imB').setAttribute('href',IMG[prevIdx]);lastB=prevIdx}
+  const fade=si>=1&&si<=5?1-cl((t-STEPS[si][0])/.9):0;
+  $('imB').setAttribute('opacity',fade.toFixed(2));
+  $('ov').setAttribute('opacity',cl((t-32.9)/.6).toFixed(2));
+  $('frame').setAttribute('stroke',t>=32.6?C.y:'#3a3e46');
+  $('pacs').setAttribute('opacity',cl((t-34.6)/.6).toFixed(2));
+  const ep=(t-35.4)/1.6;
+  if(ep>=0&&ep<=1){const e=ep<.5?2*ep*ep:1-((-2*ep+2)**2)/2;$('env').setAttribute('transform',`translate(${(552+165*e).toFixed(1)} ${(360-2*e).toFixed(1)})`);$('env').setAttribute('opacity',(cl(ep*6)*cl((1-ep)*6)).toFixed(2))}else $('env').setAttribute('opacity',0);
+  stEls.forEach((s,i)=>{const done=i<si||t>=37.6,on=i===si&&t<37.6;
+    s.c.setAttribute('stroke',done?C.g:on?C.y:C.dark);s.c.setAttribute('fill',done?C.g:on?C.y:'none');s.tk.setAttribute('opacity',done?1:0);
+    s.t.setAttribute('fill',on?C.ink:done?'#b9bcc4':C.dark);s.t.setAttribute('font-weight',on?700:500)});
+  // card
+  let ci=0;CARDS.forEach((c,i)=>{if(t>=c.s)ci=i});const cd=CARDS[ci];
+  if(ci!==lastCard){lastCard=ci;$('cT').textContent=cd.name;$('cT').setAttribute('fill',cd.c);$('cH').textContent=cd.hex;$('cD').textContent=cd.desc;
+    rowEls.forEach(([k,v],i)=>{const r=cd.rows[i];k.textContent=r?r[0]:'';v.textContent=r?r[1]:''})}
+  rowEls.forEach(([k,v],i)=>{const o=cl((t-cd.s-.15-i*.1)/.25).toFixed(2);k.setAttribute('opacity',o);v.setAttribute('opacity',o)});
+}
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let t=reduce?8*K:0,playing=!reduce,speed=1,last=performance.now();
+const play=$('play'),scrub=$('scrub'),sp=$('sp');
+function setPlay(v){playing=v;play.textContent=v?'❚❚ Pause':'▶ Play';play.setAttribute('aria-label',v?'Pause':'Play')}
+setPlay(playing);
+play.addEventListener('click',()=>setPlay(!playing));
+scrub.addEventListener('input',()=>{t=+scrub.value;render(t)});
+sp.addEventListener('click',()=>{speed=speed===1?2:speed===2?.5:1;sp.textContent=speed+'×'});
+document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{t=+b.dataset.t*K;render(t);scrub.value=t}));
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='INPUT'){e.preventDefault();setPlay(!playing)}});
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){t+=dt*speed;if(t>T*K)t=0;scrub.value=t;render(t)}
+  requestAnimationFrame(loop)}
+render(t);scrub.value=t;requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

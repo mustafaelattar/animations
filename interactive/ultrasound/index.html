@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ultrasound Explained</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm technical explainer, same series as the X-ray, CT and MRI clips.
+   IDEA: pulse goes down, echoes come back, timing becomes depth; the B-mode image is drawn line by line beside the probe.
+   PICTURE: linear probe on layered tissue with a vessel, cyst and stone; simulated speckle image with real shadow and enhancement.
+   COLOUR and TYPE: black field; yellow = transmit, teal = echoes, coral/red = Doppler, green = done. Inter + JetBrains Mono.
+   LAYOUT: probe + tissue + signal panel left, B-mode image right, detail card below, credit footer. */
+:root{color-scheme:dark;--bg:#000;--ink:#e9eaee;--dim:#7b808a;--line:#3a3e46;--y:#f5cf3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 12px 32px}
+svg#stage{display:block;width:100%;height:auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button{font:600 15px Inter,sans-serif;color:var(--ink);background:#15171b;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#5a5f69}
+button:focus-visible,input:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+#play{min-width:96px}
+input[type=range]{flex:1 1 200px;accent-color:var(--y);height:44px}
+.note{color:var(--dim);font-size:13px;margin-top:12px}
+text{font-family:Inter,system-ui,sans-serif}
+.m{font-family:"JetBrains Mono",ui-monospace,monospace}
+</style>
+</head>
+<body>
+<main>
+<svg id="stage" viewBox="0 0 760 1266" role="img" aria-label="Animated diagram of ultrasound imaging: a linear probe fires a focused pulse, echoes return from tissue interfaces, delay-and-sum beamforming, time-gain compensation, envelope detection and log compression, the B-mode image is built line by line, colour and spectral Doppler, and the image is stored as DICOM US.">
+  <defs>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <clipPath id="tisClip"><rect x="125" y="266" width="180" height="227"/></clipPath>
+    <clipPath id="imgClip"><rect id="imgR" x="432" y="214" width="0" height="300"/></clipPath>
+    <clipPath id="vesClip"><path id="vesClipP"/></clipPath>
+    <linearGradient id="echoG" x1="0" x2="1"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>
+  </defs>
+
+  <text x="380" y="86" text-anchor="middle" font-size="72" font-weight="800" fill="#f5cf3a" letter-spacing="-1">Ultrasound</text>
+  <text x="380" y="132" text-anchor="middle" font-size="34" font-weight="700" fill="#f5cf3a">(Sonography)</text>
+  <text x="380" y="172" text-anchor="middle" font-size="16" font-weight="600" fill="#b9bcc4" letter-spacing="4">PULSE · ECHO · BEAMFORM · B-MODE</text>
+
+  <!-- probe -->
+  <rect x="115" y="206" width="200" height="40" rx="12" fill="#1b1d21" stroke="#b9bcc4" stroke-width="3"/>
+  <text x="215" y="232" text-anchor="middle" font-size="13" font-weight="600" fill="#9a9ea8">linear probe · 5 MHz *</text>
+  <g id="elems"></g>
+  <rect x="122" y="260" width="186" height="5" fill="#5fc8c0" opacity=".25"/>
+  <!-- tissue -->
+  <g id="tissue" clip-path="url(#tisClip)"></g>
+  <rect x="125" y="266" width="180" height="227" fill="none" stroke="#3a3e46" stroke-width="2"/>
+  <g font-size="13" font-weight="600" class="m" fill="#7b808a" text-anchor="end" transform="translate(-6 0)">
+    <text x="115" y="226">probe</text><text x="115" y="262">gel</text><text x="115" y="282">fat</text><text x="115" y="318">muscle</text><text x="115" y="420">organ</text>
+  </g>
+  <g id="waves" clip-path="url(#tisClip)"></g>
+  <line id="scanL" y1="266" y2="493" stroke="#f5cf3a" stroke-width="2" opacity="0"/>
+  <g id="flowDots" clip-path="url(#vesClip)"></g>
+  <text id="tL" x="215" y="512" text-anchor="middle" font-size="13" class="m" fill="#f5cf3a"></text>
+
+  <!-- bottom-left panels -->
+  <text id="bL" x="60" y="540" font-size="13" fill="#7b808a"></text>
+  <g id="bp0" opacity="0"><line x1="60" y1="640" x2="400" y2="640" stroke="#26292e" stroke-width="1.5"/><path id="pulse" fill="none" stroke="#f5cf3a" stroke-width="2.5"/>
+    <text x="400" y="720" text-anchor="end" font-size="13" class="m" fill="#7b808a">λ = c / f = 1540 / 5 MHz ≈ 0.31 mm</text></g>
+  <g id="bp1" opacity="0"><line x1="60" y1="640" x2="400" y2="640" stroke="#26292e" stroke-width="1.5"/><path id="aline" fill="none" stroke="#5fc8c0" stroke-width="1.6"/>
+    <g id="aTicks" font-size="12" class="m" fill="#7b808a"></g></g>
+  <g id="bp2" opacity="0"><g id="chans"></g><path id="sumW" fill="none" stroke="#f5cf3a" stroke-width="2.5"/><text id="sumL" x="400" y="752" text-anchor="end" font-size="12" class="m" fill="#f5cf3a"></text></g>
+  <g id="bp3" opacity="0"><line x1="60" y1="660" x2="400" y2="660" stroke="#26292e" stroke-width="1.5"/><path id="proc" fill="none" stroke="#5fc8c0" stroke-width="1.6"/><path id="tgc" fill="none" stroke="#f5cf3a" stroke-width="2" stroke-dasharray="5 4"/>
+    <image id="strip" x="60" y="722" width="340" height="22" preserveAspectRatio="none" opacity="0"/><text id="stripL" x="60" y="762" font-size="12" class="m" fill="#7b808a"></text></g>
+  <g id="bp4" opacity="0" font-size="14" class="m" fill="#c9ccd3">
+    <text x="60" y="590" id="lnT"></text><text x="60" y="622">depth 5 cm · 128 lines</text><text x="60" y="654">frame rate ≈ c / (2·depth·lines)</text><text x="60" y="686" fill="#7ed6a0">≈ 1540 / (2 × 0.05 × 128) ≈ 120 fps</text></g>
+  <g id="bp5" opacity="0"><line x1="60" y1="700" x2="400" y2="700" stroke="#3a3e46" stroke-width="1.5"/><path id="spec" fill="#f2907e" fill-opacity=".55" stroke="#f2907e" stroke-width="1.5"/>
+    <text x="400" y="722" text-anchor="end" font-size="12" class="m" fill="#7b808a">time →</text><text x="64" y="580" font-size="12" class="m" fill="#7b808a">velocity ↑ toward probe</text></g>
+  <g id="bp6" opacity="0"><rect x="60" y="600" width="340" height="22" fill="url(#echoG)" rx="3"/>
+    <g font-size="12" class="m" fill="#9a9ea8"><text x="60" y="644">anechoic</text><text x="160" y="644">hypo-</text><text x="245" y="644">iso-</text><text x="400" y="644" text-anchor="end">hyperechoic</text></g>
+    <text x="60" y="690" font-size="13" fill="#9a9ea8">fluid → soft tissue → fascia, stone, bone</text></g>
+
+  <!-- B-mode image -->
+  <text id="iL" x="432" y="206" font-size="13" fill="#7b808a">B-mode image</text>
+  <rect x="432" y="214" width="240" height="300" rx="4" fill="#08090a" stroke="#3a3e46" stroke-width="2"/>
+  <text id="noimg" x="552" y="368" text-anchor="middle" font-size="14" fill="#5c616b">built line by line…</text>
+  <g clip-path="url(#imgClip)"><image id="bimg" x="432" y="214" width="240" height="300" preserveAspectRatio="none"/></g>
+  <g id="dop" opacity="0"><rect x="436" y="300" width="232" height="96" fill="none" stroke="#e9eaee" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <path id="dopP" fill="#d43b2f"/><path id="dopC" fill="#f5cf3a" opacity=".85"/><path id="dopS" fill="none" stroke="#ffb199" stroke-width="3" stroke-dasharray="6 14" opacity=".8"/></g>
+  <line id="bLine" y1="214" y2="514" stroke="#f5cf3a" stroke-width="2" opacity="0"/>
+  <g id="ruler" font-size="12" class="m" fill="#7b808a"></g>
+  <g id="ann" opacity="0" font-size="12" font-weight="600" class="m"></g>
+  <g id="ov" font-size="12" class="m" fill="#e9eaee" opacity="0">
+    <text x="440" y="230">HASSAN^MONA *</text><text x="664" y="230" text-anchor="end">US ABDOMEN</text>
+    <text x="440" y="506">5 MHz · 5 cm</text><text x="664" y="506" text-anchor="end">DR 50 dB</text>
+  </g>
+  <rect id="frame" x="432" y="214" width="240" height="300" rx="4" fill="none" stroke="#3a3e46" stroke-width="2"/>
+  <text id="iSub" x="552" y="540" text-anchor="middle" font-size="15" font-weight="700" class="m" fill="#f5cf3a"></text>
+  <g id="pacs" opacity="0" fill="none" stroke="#9a9ea8" stroke-width="2">
+    <rect x="696" y="330" width="50" height="16" rx="4"/><rect x="696" y="350" width="50" height="16" rx="4"/><rect x="696" y="370" width="50" height="16" rx="4"/>
+    <text x="721" y="404" text-anchor="middle" font-size="13" fill="#c9ccd3" stroke="none" font-weight="600">PACS</text>
+  </g>
+  <g id="envs"></g>
+
+  <!-- card -->
+  <rect x="36" y="812" width="688" height="384" rx="16" fill="#0b0c0e" stroke="#26292e" stroke-width="2"/>
+  <text id="cT" x="62" y="852" font-size="22" font-weight="700" class="m"></text>
+  <text id="cH" x="698" y="852" text-anchor="end" font-size="15" class="m" fill="#7b808a"></text>
+  <text id="cD" x="62" y="880" font-size="16" fill="#b9bcc4"></text>
+  <g id="rows"></g>
+
+  <g id="credit">
+    <line x1="230" y1="1220" x2="530" y2="1220" stroke="#26292e" stroke-width="2"/>
+    <text x="380" y="1250" text-anchor="middle" font-size="18"><tspan font-weight="700" fill="#e9eaee">Mustafa Elattar</tspan><tspan fill="#5c616b">  ·  </tspan><tspan class="m" font-weight="600" fill="#f5cf3a">animations.melattar.com</tspan></text>
+  </g>
+</svg>
+
+<div class="bar">
+  <button id="play" type="button" aria-label="Pause">❚❚ Pause</button>
+  <input id="scrub" type="range" min="0" max="46.2" step="any" value="0" aria-label="Timeline">
+  <button id="sp" type="button" aria-label="Playback speed">1×</button>
+</div>
+<div class="bar">
+  <button type="button" data-t="0">Transducer</button>
+  <button type="button" data-t="3">Transmit</button>
+  <button type="button" data-t="6.5">Echoes</button>
+  <button type="button" data-t="10">Beamforming</button>
+  <button type="button" data-t="13.5">Processing</button>
+  <button type="button" data-t="18">B-mode</button>
+  <button type="button" data-t="22">Doppler</button>
+  <button type="button" data-t="26">Reading it</button>
+  <button type="button" data-t="28.5">DICOM</button>
+</div>
+<p class="note">The B-mode image, A-line and channel data are simulated live from a simple tissue model (random scatterers, point-spread function, attenuation, TGC, envelope, log compression), so they are illustrative, not patient images. Wave speed and focusing delays are slowed and exaggerated so the eye can follow them. Values marked * are samples; DICOM tags and SOP class UIDs are standard. Space toggles play.</p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const mk=(tag,at,parent)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(parent)parent.appendChild(e);return e};
+const K=1.4,T=33;
+const C={y:'#f5cf3a',g:'#7ed6a0',t:'#5fc8c0',r:'#f2907e',dim:'#8a8f99',dark:'#5c616b',ink:'#e9eaee'};
+const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const ease=p=>{p=cl(p);return p<.5?2*p*p:1-((-2*p+2)**2)/2};
+let seed=3;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const gauss=()=>{let a=0;for(let i=0;i<6;i++)a+=rnd();return (a-3)*1.41};
+// geometry (cm): lateral X 0..4, depth Z 0..5
+const tx=X=>125+45*X,ty=Z=>266+45*Z,ix=X=>432+60*X,iy=Z=>214+60*Z;
+const vz=X=>2.0+.15*X,VR=.32;
+const CY={x:3.0,z:3.55,rx:.5,rz:.38},ST={x:1.2,z:3.7,rx:.24,rz:.11};
+
+// ---------- tissue drawing ----------
+const TS=$('tissue');
+mk('rect',{x:125,y:266,width:180,height:227,fill:'#2a2629'},TS);
+mk('rect',{x:125,y:266,width:180,height:45*.5,fill:'#3d3626'},TS);
+mk('rect',{x:125,y:ty(.5),width:180,height:45,fill:'#3c2a2c'},TS);
+for(let z=.6;z<1.5;z+=.12)mk('path',{d:`M125 ${ty(z)} Q215 ${ty(z)+3} 305 ${ty(z)-2}`,stroke:'#5a3d40','stroke-width':1.5,fill:'none'},TS);
+for(const z of[.5,1.5])mk('line',{x1:125,x2:305,y1:ty(z),y2:ty(z),stroke:'#c9ccd3','stroke-width':2},TS);
+mk('line',{x1:125,x2:305,y1:267,y2:267,stroke:'#c9ccd3','stroke-width':2},TS);
+const vesD=(r)=>`M${tx(0)} ${ty(vz(0)-r)} L${tx(4)} ${ty(vz(4)-r)} L${tx(4)} ${ty(vz(4)+r)} L${tx(0)} ${ty(vz(0)+r)} Z`;
+mk('path',{d:vesD(VR),fill:'#2a0d10',stroke:'#c9ccd3','stroke-width':1.8},TS);
+$('vesClipP').setAttribute('d',vesD(VR));
+mk('ellipse',{cx:tx(CY.x),cy:ty(CY.z),rx:45*CY.rx,ry:45*CY.rz,fill:'#0b0c0e',stroke:'#9a9ea8','stroke-width':1.5},TS);
+mk('ellipse',{cx:tx(ST.x),cy:ty(ST.z),rx:45*ST.rx,ry:45*ST.rz,fill:'#e9eaee'},TS);
+mk('text',{x:tx(CY.x),y:ty(CY.z)+4,'text-anchor':'middle','font-size':12,fill:'#7b808a'},TS).textContent='cyst';
+mk('text',{x:tx(2),y:ty(vz(2))+4,'text-anchor':'middle','font-size':12,fill:'#b98088'},TS).textContent='vessel';
+mk('text',{x:tx(ST.x),y:ty(ST.z)+22,'text-anchor':'middle','font-size':12,fill:'#9a9ea8'},TS).textContent='stone';
+// elements
+const NE=32,els=[...Array(NE)].map((_,i)=>mk('rect',{x:124+i*5.75,y:249,width:4.6,height:10,rx:1,fill:'#3a3e46'},$('elems')));
+const eX=i=>(i+.5)*4/NE;
+// flow dots
+const fd=[...Array(26)].map(()=>({o:rnd(),r:(rnd()*2-1)*.85,el:mk('circle',{r:2.2,fill:'#ff6b5a'},$('flowDots'))}));
+// waves
+const WV=$('waves');
+const wf=mk('path',{fill:'none',stroke:C.y,'stroke-width':3,'stroke-linecap':'round',filter:'url(#glow)'},WV);
+const echoEls=[...Array(7)].map(()=>mk('path',{fill:'none',stroke:C.t,'stroke-width':2.2},WV));
+
+// ---------- simulation of B-mode ----------
+const NL=128,NZ=256,dX=4/NL,dZ=5/NZ;
+function refl(X,Z){
+  if(Z<.06)return Z>.02?6:0;
+  let r=Z<.5?.35:Z<1.5?.6:.85;
+  if(Z>=.5&&Z<1.5&&Math.sin(Z*2*Math.PI/.12+.6*Math.sin(X*2.2))>.82)r=2.2;
+  if(Math.abs(Z-.5)<.03||Math.abs(Z-1.5)<.03)r=5;
+  const dv=Math.abs(Z-vz(X));if(dv<VR-.035)r=.01;else if(dv<VR+.03)r=4;
+  const ce=((X-CY.x)/CY.rx)**2+((Z-CY.z)/CY.rz)**2;if(ce<.85)r=.005;else if(ce<1.05)r=2.5;
+  const se=((X-ST.x)/ST.rx)**2+((Z-ST.z)/ST.rz)**2;if(se<1)r=40;
+  if(Z>ST.z+ST.rz*.6){const w=cl((ST.rx*.95-Math.abs(X-ST.x))/.06);r*=1-.96*w}
+  if(Z>CY.z+CY.rz*.9){const w=cl((CY.rx*.9-Math.abs(X-CY.x))/.08);r*=1+1.1*w}
+  return r}
+const Rf=new Float32Array(NL*NZ),Re=new Float32Array(NL*NZ),Im=new Float32Array(NL*NZ);
+for(let l=0;l<NL;l++)for(let k=0;k<NZ;k++){const r=Math.sqrt(refl((l+.5)*dX,(k+.5)*dZ));Re[l*NZ+k]=r*gauss();Im[l*NZ+k]=r*gauss()}
+function conv(src,sa,sl){const ka=[...Array(9)].map((_,i)=>Math.exp(-(((i-4)/sa)**2)/2)),kl=[...Array(9)].map((_,i)=>Math.exp(-(((i-4)/sl)**2)/2));
+  const a=new Float32Array(NL*NZ),b=new Float32Array(NL*NZ);
+  for(let l=0;l<NL;l++)for(let k=0;k<NZ;k++){let s=0;for(let q=-4;q<=4;q++){const kk=k+q;if(kk>=0&&kk<NZ)s+=src[l*NZ+kk]*ka[q+4]}a[l*NZ+k]=s}
+  for(let l=0;l<NL;l++)for(let k=0;k<NZ;k++){let s=0;for(let q=-4;q<=4;q++){const ll=l+q;if(ll>=0&&ll<NL)s+=a[ll*NZ+k]*kl[q+4]}b[l*NZ+k]=s}return b}
+const cR=conv(Re,1.3,1.1),cI=conv(Im,1.3,1.1);
+const env=new Float32Array(NL*NZ);for(let i=0;i<NL*NZ;i++)env[i]=Math.hypot(cR[i],cI[i]);
+const att=k=>Math.exp(-.38*(k+.5)*dZ);
+const sorted=Float32Array.from(env).sort(),ref=sorted[Math.floor(sorted.length*.998)];
+const DR=50,toDb=v=>cl((20*Math.log10(Math.max(v,1e-9)/ref)+DR)/DR);
+function bmode(withTGC){const cv=document.createElement('canvas');cv.width=NL;cv.height=NZ;const cx=cv.getContext('2d'),im=cx.createImageData(NL,NZ);
+  for(let l=0;l<NL;l++)for(let k=0;k<NZ;k++){const v=Math.round(255*toDb(env[l*NZ+k]*(withTGC?1:att(k)))),p=4*(k*NL+l);im.data[p]=im.data[p+1]=im.data[p+2]=v;im.data[p+3]=255}
+  cx.putImageData(im,0,0);return cv.toDataURL()}
+const BM=bmode(true);
+$('bimg').setAttribute('href',BM);
+// A-line along X = ST.x
+const AL=Math.round(ST.x/dX-.5);
+const rf=[...Array(NZ)].map((_,k)=>{const i=AL*NZ+k,ph=2*Math.PI*k/3.2;return cR[i]*Math.cos(ph)-cI[i]*Math.sin(ph)});
+const envL=[...Array(NZ)].map((_,k)=>env[AL*NZ+k]);
+let rfMax=0;rf.forEach((v,k)=>{if(Math.abs(v*att(k))>rfMax)rfMax=Math.abs(v*att(k))});
+let rfMaxT=0;rf.forEach(v=>{if(Math.abs(v)>rfMaxT)rfMaxT=Math.abs(v)});
+const AX=k=>60+340*k/NZ;
+const linePath=(f,base,amp,upto=NZ)=>{let d='';for(let k=0;k<upto;k++)d+=(d?'L':'M')+AX(k).toFixed(1)+' '+(base-amp*f(k)).toFixed(1);return d};
+// strip image of log line
+(function(){const cv=document.createElement('canvas');cv.width=NZ;cv.height=1;const cx=cv.getContext('2d'),im=cx.createImageData(NZ,1);
+  for(let k=0;k<NZ;k++){const v=Math.round(255*toDb(envL[k]));im.data[4*k]=im.data[4*k+1]=im.data[4*k+2]=v;im.data[4*k+3]=255}cx.putImageData(im,0,0);$('strip').setAttribute('href',cv.toDataURL())})();
+// depth ticks
+for(let z=1;z<=5;z++){mk('line',{x1:672,x2:678,y1:iy(z),y2:iy(z),stroke:'#5c616b','stroke-width':1.5},$('ruler'));mk('text',{x:682,y:iy(z)+4},$('ruler')).textContent=z+''}
+mk('text',{x:682,y:228},$('ruler')).textContent='cm';
+for(let z=1;z<=5;z++)mk('text',{x:AX(z*NZ/5)-4,y:664},$('aTicks')).textContent=z+' cm';
+// pulse
+(function(){let d='';for(let x=60;x<=400;x+=1){const u=(x-230)/22;d+=(d?'L':'M')+x+' '+(640-60*Math.exp(-u*u)*Math.sin(u*Math.PI*1.6)).toFixed(1)}$('pulse').setAttribute('d',d)})();
+// channels
+const NCH=8,chEl=[...Array(NCH)].map((_,i)=>mk('path',{fill:'none',stroke:C.t,'stroke-width':1.8},$('chans')));
+const chLab=mk('text',{x:60,y:556,'font-size':12,class:'m',fill:'#7b808a'},$('chans'));
+const chOff=[...Array(NCH)].map((_,i)=>{const e=(i-(NCH-1)/2)*.28;return (Math.sqrt(ST.z*ST.z+e*e)-ST.z)*120});
+const wav=(xc,yc,amp,w=16)=>{let d='';for(let x=xc-34;x<=xc+34;x+=1.5){const u=(x-xc)/w;d+=(d?'L':'M')+x.toFixed(1)+' '+(yc-amp*Math.exp(-u*u*2)*Math.sin(u*Math.PI*2.2)).toFixed(1)}return d};
+// doppler overlay (image coords)
+const vesI=r=>`M${ix(0)+4} ${iy(vz(0)-r)} L${ix(4)-4} ${iy(vz(4)-r)} L${ix(4)-4} ${iy(vz(4)+r)} L${ix(0)+4} ${iy(vz(0)+r)} Z`;
+$('dopP').setAttribute('d',vesI(VR-.05));$('dopC').setAttribute('d',vesI(.1));$('dopS').setAttribute('d',`M${ix(4)-4} ${iy(vz(4))} L${ix(0)+4} ${iy(vz(0))}`);
+// annotations
+const ANN=[[ix(2.6),iy(vz(2.6))+4,'vessel: anechoic',C.ink,'middle'],[ix(CY.x),iy(CY.z)+4,'cyst',C.ink,'middle'],[ix(CY.x),iy(4.55),'enhancement',C.g,'middle'],[ix(ST.x)+22,iy(ST.z)+4,'stone',C.y,'start'],[ix(ST.x),iy(4.5),'shadow',C.r,'middle'],[ix(2.2),iy(.95),'muscle',C.ink,'middle'],[ix(2.2),iy(.3),'fat',C.ink,'middle']];
+ANN.forEach(([x,y,s,c,a])=>{const w=s.length*7.6+10,bx=a==='middle'?x-w/2:x-5;mk('rect',{x:bx,y:y-13,width:w,height:18,rx:4,fill:'#000',opacity:.7},$('ann'));mk('text',{x,y,'text-anchor':a,fill:c},$('ann')).textContent=s});
+const envs=[0,1,2].map(()=>{const g=mk('g',{opacity:0},$('envs'));mk('rect',{x:-16,y:-11,width:32,height:22,rx:4,fill:'#0b0d0f',stroke:'#7ed6a0','stroke-width':2.5},g);mk('path',{d:'M-14 -8 L0 2 L14 -8',fill:'none',stroke:'#7ed6a0','stroke-width':2.5},g);return g});
+
+const CARDS=[
+ {s:0,name:'TRANSDUCER',hex:'piezoelectric',c:C.t,desc:'Piezoelectric crystals turn voltage into sound, and echoes back into voltage.',rows:[['Material','PZT ceramic (piezoelectric)'],['Elements','128–256 in a row (linear array)'],['Frequency','2–15 MHz: higher = sharper, shallower'],['Gel','removes air: air reflects ≈ 99.9 %'],['Sound speed','c ≈ 1540 m/s in soft tissue'],['Wavelength','λ = c / f ≈ 0.31 mm at 5 MHz']]},
+ {s:3,name:'TRANSMIT',hex:'focusing',c:C.y,desc:'A short pulse is fired; per-element delays focus it at a chosen depth.',rows:[['Pulse','2–3 cycles: short = good depth resolution'],['Focusing','outer elements fire first (exaggerated)'],['Aperture','a group of active elements'],['Focal depth','set by the user or automatic'],['Attenuation','≈ 0.5 dB / cm / MHz'],['Safety','no ionising radiation']]},
+ {s:6.5,name:'ECHOES',hex:'pulse-echo',c:C.t,desc:'Interfaces reflect part of the pulse; the round-trip time gives depth.',rows:[['Impedance','Z = ρ·c'],['Reflection','R = ((Z₂ − Z₁) / (Z₂ + Z₁))²'],['Soft tissues','≈ 1 % reflected: most passes on'],['Stone / bone','strong reflection, little passes'],['Depth','d = c·t / 2'],['Timing','≈ 13 µs round trip per cm'],['A-line','echo amplitude vs depth']]},
+ {s:10,name:'RX BEAMFORMING',hex:'delay-and-sum',c:C.t,desc:'Echoes from one point reach each element at a different time.',rows:[['Arrival','a hyperbola across the elements'],['Delay','shift each channel to line them up'],['Sum','aligned echoes add, off-axis ones cancel'],['Dynamic focus','delays updated continuously with depth'],['Hardware','FPGA or GPU (software beamforming)']]},
+ {s:13.5,name:'SIGNAL PROCESSING',hex:'RF → brightness',c:C.y,desc:'Each beamformed line is gain-corrected, demodulated and compressed.',rows:[['TGC','time-gain compensation boosts deep echoes'],['Envelope','amplitude of the RF (demodulation)'],['Log compression','≈ 50–60 dB range → grey levels'],['Filtering','speckle reduction, edge enhancement'],['Result','one line of brightness values']]},
+ {s:18,name:'B-MODE',hex:'line by line',c:C.g,desc:'Repeat for every scan line across the array to build the image.',rows:[['Lines','≈ 128–256 per frame'],['Frame rate','≈ c / (2 · depth · lines)'],['Example','5 cm, 128 lines → ≈ 120 fps'],['Speckle','interference of tiny scatterers'],['Axial res.','≈ half the pulse length'],['Lateral res.','≈ beam width at that depth'],['Real time','you see motion live']]},
+ {s:22,name:'DOPPLER',hex:'f_D',c:C.r,desc:'Moving blood shifts the echo frequency: colour shows direction and speed.',rows:[['Shift','f_D = 2·f₀·v·cosθ / c'],['Example','5 MHz, 50 cm/s, 60° → ≈ 1.6 kHz'],['Colour','red toward the probe, blue away'],['Spectral','velocity vs time waveform'],['Angle','keep θ ≤ 60° for accurate speeds'],['Audible','the shift is in the audio range']]},
+ {s:26,name:'READING THE IMAGE',hex:'echogenicity',c:C.t,desc:'Brightness reflects how strongly each structure returns sound.',rows:[['Anechoic','black: fluid (vessel, cyst)'],['Hyperechoic','bright: stone, bone, fascia'],['Shadow','sound cannot pass the stone'],['Enhancement','brighter behind fluid (less attenuation)'],['Speckle','granular texture of soft tissue']]},
+ {s:28.5,name:'DICOM US',hex:'C-STORE',c:C.y,desc:'Still frames and cine loops are stored as DICOM and sent to the PACS.',rows:[['(0008,0060)','Modality US'],['Still image','US Image Storage …5.1.4.1.1.6.1'],['Cine loop','US Multi-frame …5.1.4.1.1.3.1'],['(0018,6011)','Sequence of ultrasound regions'],['(0028,0004)','Photometric RGB / YBR_FULL_422'],['Compression','often JPEG'],['Network','C-STORE to the PACS']]},
+ {s:31,name:'DONE',hex:'probe → PACS',c:C.g,desc:'Pulse, echo, beamform, process: real-time images with sound.',rows:[['Pulse','focused transmit from the array'],['Echo','time of flight → depth'],['Beamform','delay and sum'],['Process','TGC → envelope → log'],['Display','B-mode + Doppler'],['Store','DICOM US → PACS']]}];
+const rowEls=[];for(let i=0;i<8;i++){const y=918+i*25;rowEls.push([mk('text',{x:62,y,'font-size':15,fill:'#7b808a'},$('rows')),mk('text',{x:236,y,'font-size':15.5,fill:C.ink,class:'m'},$('rows'))])}
+let lastCard=-1;
+const vis=(t,a,b)=>t<a||t>b?0:Math.min(cl((t-a)/.35),cl((b-t)/.35));
+const VC=3.33; // cm per second (slowed)
+const arc=(cx,cz,r,up,a=1.1)=>{let d='';for(let q=-a;q<=a+1e-6;q+=.06){const X=cx+r*Math.sin(q),Z=up?cz-r*Math.cos(q):cz+r*Math.cos(q);d+=(d?'L':'M')+tx(X).toFixed(1)+' '+ty(Z).toFixed(1)}return d};
+
+function render(pt){const t=pt/K;
+  // elements idle
+  els.forEach(e=>{e.setAttribute('fill','#3a3e46')});
+  let X0=ST.x;wf.setAttribute('d','');echoEls.forEach(e=>e.setAttribute('d',''));
+  let tl='';
+  // transmit 3-6.5: focused wave at X0, fire at 3.4
+  if(t>=3&&t<6.5){const F=2.5,t0=3.4,ap=.7;
+    els.forEach((e,i)=>{const ex=eX(i)-X0;if(Math.abs(ex)>ap)return;const del=(Math.sqrt(F*F+ap*ap)-Math.sqrt(F*F+ex*ex))*2.2;if(t>=t0+del&&t<t0+del+.18)e.setAttribute('fill',C.y);else e.setAttribute('fill','#6b5d2a')});
+    const D=(t-t0-.25)*VC;if(D>0&&D<5.4){const r=F-D,a=Math.atan(ap/F);wf.setAttribute('d',r>0?arc(X0,F,r,true,a):arc(X0,F,-r,false,a))}
+    tl=D>0?(D<F?'converging to the focus':'diverging past the focus'):'firing elements with delays'}
+  // echoes 6.5-10
+  if(t>=6.5&&t<10){const t0=6.7,D=(t-t0)*VC;
+    els.forEach((e,i)=>{if(Math.abs(eX(i)-X0)<.7)e.setAttribute('fill','#6b5d2a')});
+    if(D>0&&D<5.2)wf.setAttribute('d',`M${tx(X0-.35)} ${ty(D)} L${tx(X0+.35)} ${ty(D)}`);
+    const R=[.05,.5,1.5,vz(X0)-VR,vz(X0)+VR,ST.z-ST.rz];
+    R.forEach((z,i)=>{const r=D-z;if(r>0&&r<z+.05){echoEls[i].setAttribute('d',arc(X0,z,r,true,.9));echoEls[i].setAttribute('stroke-width',i===5?3.5:2);echoEls[i].setAttribute('stroke',i===5?C.ink:C.t)}
+      if(r>=z&&r<z+.25)els.forEach((e,j)=>{if(Math.abs(eX(j)-X0)<.6)e.setAttribute('fill',C.t)})});
+    tl=`depth = c·t/2 → ${cl(D/2,0,5).toFixed(1)} cm`}
+  // rx beamforming 10-13.5: echo from stone
+  if(t>=10&&t<13.5){const r=(t-10.1)*VC*1.6;
+    if(r>0&&r<ST.z+1.2)echoEls[0].setAttribute('d',arc(ST.x,ST.z-ST.rz,r,true,1.3)),echoEls[0].setAttribute('stroke',C.t);
+    els.forEach((e,i)=>{const ex=eX(i)-ST.x,need=Math.sqrt((ST.z-ST.rz)**2+ex*ex);if(Math.abs(ex)<.9&&r>=need&&r<need+.5)e.setAttribute('fill',C.t)});
+    tl='echo from the stone reaches the centre first'}
+  // scan line
+  let lineX=-1;
+  if(t>=13.5&&t<18)lineX=ST.x;
+  if(t>=18&&t<22)lineX=4*cl((t-18)/3.6);
+  if(lineX>=0){$('scanL').setAttribute('x1',tx(lineX));$('scanL').setAttribute('x2',tx(lineX));$('scanL').setAttribute('opacity',1);
+    els.forEach((e,i)=>{if(Math.abs(eX(i)-lineX)<.5)e.setAttribute('fill',C.y)})}else $('scanL').setAttribute('opacity',0);
+  if(t>=18&&t<22)tl=`scan line ${Math.max(1,Math.round(lineX/4*128))} / 128`;
+  if(t<3)tl='';if(t>=22&&t<26)tl='blood flow';
+  $('tL').textContent=tl;
+  // flow dots
+  const fv=t>=22&&t<26?1:0;fd.forEach(p=>{const s=((p.o-(t*.35))%1+1)%1,X=4*s,Z=vz(X)+p.r*VR*.8;p.el.setAttribute('cx',tx(X).toFixed(1));p.el.setAttribute('cy',ty(Z).toFixed(1));p.el.setAttribute('opacity',fv)});
+  // bottom panels
+  const v0=vis(t,0,6.5),v1=vis(t,6.5,10),v2=vis(t,10,13.5),v3=vis(t,13.5,18),v4=vis(t,18,22),v5=vis(t,22,26),v6=vis(t,26,33.5);
+  [v0,v1,v2,v3,v4,v5,v6].forEach((v,i)=>$('bp'+i).setAttribute('opacity',v.toFixed(2)));
+  let bl='';
+  if(v0>0)bl='transmit pulse: 2–3 cycles at 5 MHz';
+  if(v1>0){const D=(t-6.7)*VC,up=Math.round(cl(D/2/5)*NZ);$('aline').setAttribute('d',linePath(k=>rf[k]*att(k)/rfMax,640,70,up));bl='A-line: echoes vs depth (RF signal)'}
+  if(v2>0){const al=ease((t-11.6)/1);
+    chEl.forEach((e,i)=>{const y=575+i*18,xc=230+chOff[i]*(1-al);const arrived=(t-10.1)*VC*1.6>=Math.sqrt((ST.z-ST.rz)**2+((i-(NCH-1)/2)*.28)**2);e.setAttribute('d',arrived?wav(xc,y,7):'')});
+    const sv=cl((t-12.6)/.4);$('sumW').setAttribute('d',sv>0?wav(230,735,22*sv):'');$('sumL').textContent=sv>0?'Σ aligned channels':'';
+    chLab.textContent=al<.05?'channel data: curved arrival':al<1?'applying delays…':'aligned';bl='8 of the element channels'}
+  if(v3>0){const s=t<14.7?0:t<15.9?1:t<17.1?2:3;
+    const f=[k=>rf[k]*att(k)/rfMax,k=>rf[k]/rfMaxT,k=>envL[k]/rfMaxT,k=>toDb(envL[k])][s];
+    const base=s<2?660:700,amp=s<2?70:s===2?110:100;
+    $('proc').setAttribute('d',linePath(f,base,amp));$('proc').setAttribute('stroke',s===3?C.g:C.t);
+    $('tgc').setAttribute('d',s===1?`M60 700 L400 ${700-60}`:'');
+    $('strip').setAttribute('opacity',s===3?1:0);$('stripL').textContent=s===3?'→ one line of B-mode brightness':'';
+    bl=['1 · raw RF: deep echoes are weak','2 · TGC: gain rises with depth','3 · envelope detection','4 · log compression (50 dB)'][s]}
+  if(v4>0){$('lnT').textContent=`line ${Math.max(1,Math.round(lineX/4*128))} of 128`;bl='building the frame'}
+  if(v5>0){let d='M60 700';const W=3;for(let x=60;x<=400;x+=2){const s=t-W*(400-x)/340,p=((s%.9)+.9)%.9/.9,v=.15+.85*Math.exp(-(((p-.15)/.07)**2))+.25*Math.exp(-(((p-.38)/.06)**2));d+=` L${x} ${(700-95*v).toFixed(1)}`}$('spec').setAttribute('d',d+' L400 700 Z');bl='spectral Doppler: pulsatile arterial flow'}
+  if(v6>0)bl='echogenicity scale';
+  $('bL').textContent=bl;
+  // image
+  let w=0;if(t>=17.1&&t<18){$('imgR').setAttribute('x',(ix(ST.x)-1.5).toFixed(1));w=3}else{$('imgR').setAttribute('x',432);w=t>=18?240*cl((t-18)/3.6):0}
+  $('imgR').setAttribute('width',w.toFixed(1));
+  $("noimg").textContent=t>=17.1?"":"built line by line…";
+  $('bLine').setAttribute('x1',ix(lineX));$('bLine').setAttribute('x2',ix(lineX));$('bLine').setAttribute('opacity',t>=18&&t<21.6?1:0);
+  const dv=vis(t,22,26);$('dop').setAttribute('opacity',dv.toFixed(2));
+  if(dv>0){const p=((t%.9)/.9),pu=.35+.65*Math.exp(-(((p-.15)/.1)**2));$('dopP').setAttribute('opacity',(.55+.4*pu).toFixed(2));$('dopC').setAttribute('opacity',(.2+.7*pu).toFixed(2));$('dopS').setAttribute('stroke-dashoffset',(-t*90).toFixed(1))}
+  $('ann').setAttribute('opacity',vis(t,26,28.5).toFixed(2));
+  $('ov').setAttribute('opacity',cl((t-28.7)/.6).toFixed(2));
+  $('frame').setAttribute('stroke',t>=28.5?C.y:t>=18?C.g:'#3a3e46');
+  $('iL').textContent=t>=22&&t<26?'B-mode + colour Doppler':t>=26&&t<28.5?'reading the image':'B-mode image';
+  $('iSub').textContent=t>=22&&t<26?'red = flow toward the probe':t>=18&&t<22?`frame builds left → right`:'';
+  $('pacs').setAttribute('opacity',cl((t-29.2)/.6).toFixed(2));
+  envs.forEach((g,i)=>{const p=(t-29.6-i*.45)/1.1;if(p>=0&&p<=1){const e=ease(p);g.setAttribute('transform',`translate(${(552+169*e).toFixed(1)} ${(380-14*e).toFixed(1)})`);g.setAttribute('opacity',(cl(p*6)*cl((1-p)*6)).toFixed(2))}else g.setAttribute('opacity',0)});
+  // card
+  let k=0;CARDS.forEach((c,i)=>{if(t>=c.s)k=i});const cd=CARDS[k];
+  if(k!==lastCard){lastCard=k;$('cT').textContent=cd.name;$('cT').setAttribute('fill',cd.c);$('cH').textContent=cd.hex;$('cD').textContent=cd.desc;
+    rowEls.forEach(([a,b],i)=>{const r=cd.rows[i];a.textContent=r?r[0]:'';b.textContent=r?r[1]:''})}
+  rowEls.forEach(([a,b],i)=>{const o=cl((t-cd.s-.15-i*.1)/.25).toFixed(2);a.setAttribute('opacity',o);b.setAttribute('opacity',o)});
+}
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let t=reduce?26.5*K:0,playing=!reduce,speed=1,last=performance.now();
+const play=$('play'),scrub=$('scrub'),sp=$('sp');
+function setPlay(v){playing=v;play.textContent=v?'❚❚ Pause':'▶ Play';play.setAttribute('aria-label',v?'Pause':'Play')}
+setPlay(playing);
+play.addEventListener('click',()=>setPlay(!playing));
+scrub.addEventListener('input',()=>{t=+scrub.value;render(t)});
+sp.addEventListener('click',()=>{speed=speed===1?2:speed===2?.5:1;sp.textContent=speed+'×'});
+document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{t=+b.dataset.t*K;render(t);scrub.value=t}));
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='INPUT'){e.preventDefault();setPlay(!playing)}});
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){t+=dt*speed;if(t>T*K)t=0;scrub.value=t;render(t)}
+  requestAnimationFrame(loop)}
+render(t);scrub.value=t;requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

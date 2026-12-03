@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DICOM Query / Retrieve</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm technical explainer, same series as the C-STORE / C-ECHO / TCP clips.
+   IDEA: two lanes = two associations; C-MOVE's surprise is that the PACS dials back.
+   PICTURE: workstation and PACS joined by lane ① (query/retrieve) and lane ② (storage, opened by the PACS).
+   COLOUR and TYPE: black field; yellow = requests, teal = data/pending, green = success, coral = release. Inter + JetBrains Mono.
+   LAYOUT: portrait poster, player bar and message log under it. */
+:root{color-scheme:dark;--bg:#000;--ink:#e9eaee;--dim:#7b808a;--line:#3a3e46;--y:#f5cf3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 12px 32px}
+svg#stage{display:block;width:100%;height:auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button{font:600 15px Inter,sans-serif;color:var(--ink);background:#15171b;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#5a5f69}
+button:focus-visible,input:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+#play{min-width:96px}
+input[type=range]{flex:1 1 200px;accent-color:var(--y);height:44px}
+.note{color:var(--dim);font-size:13px;margin-top:12px}
+h2{font-size:17px;margin:22px 0 8px}
+#log{list-style:none;margin:0;padding:0;font:14px/1.5 "JetBrains Mono",ui-monospace,monospace}
+#log li{display:flex;gap:10px;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid #1d2024;color:var(--dim)}
+#log li.now{color:var(--ink)}
+#log .a{width:1.4em}#log .b{min-width:12em;font-weight:600}
+text{font-family:Inter,system-ui,sans-serif}
+.m{font-family:"JetBrains Mono",ui-monospace,monospace}
+</style>
+</head>
+<body>
+<main>
+<svg id="stage" viewBox="0 0 760 1500" role="img" aria-label="Animated diagram of DICOM Query/Retrieve: C-FIND on association one, C-MOVE request, the PACS opening a second association back to the workstation to C-STORE the images, then both associations are released.">
+  <defs>
+    <clipPath id="c1"><rect id="c1r" x="175" y="760" width="0" height="60"/></clipPath>
+    <clipPath id="c2"><rect id="c2r" x="605" y="850" width="0" height="60"/></clipPath>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+
+  <text x="380" y="88" text-anchor="middle" font-size="72" font-weight="800" fill="#f5cf3a" letter-spacing="-1">DICOM Protocol</text>
+  <text x="380" y="134" text-anchor="middle" font-size="36" font-weight="700" fill="#f5cf3a">(Query / Retrieve)</text>
+  <text x="380" y="174" text-anchor="middle" font-size="18" font-weight="600" fill="#b9bcc4" letter-spacing="5">C-FIND · C-MOVE · C-STORE</text>
+
+  <rect x="310" y="210" width="140" height="420" rx="26" fill="none" stroke="#6b707a" stroke-width="3"/>
+  <line x1="380" y1="330" x2="380" y2="370" stroke="#555" stroke-width="2" stroke-dasharray="2 6"/>
+  <line x1="380" y1="470" x2="380" y2="510" stroke="#555" stroke-width="2" stroke-dasharray="2 6"/>
+  <g id="st1" transform="translate(380 280)">
+    <circle r="50" fill="none" stroke="#2c2f35" stroke-width="4"/>
+    <circle class="arc" r="50" fill="none" stroke-width="4" stroke-linecap="round" transform="rotate(-90)" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+    <g class="ico" fill="none" stroke="#8a8f99" stroke-width="3.5" stroke-linecap="round"><circle cx="-4" cy="-4" r="12"/><path d="M5 5 L16 16"/></g>
+  </g>
+  <g id="st2" transform="translate(380 420)">
+    <circle r="50" fill="none" stroke="#2c2f35" stroke-width="4"/>
+    <circle class="arc" r="50" fill="none" stroke-width="4" stroke-linecap="round" transform="rotate(-90)" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+    <g class="ico" fill="none" stroke="#8a8f99" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M0 -18 V6 M-9 -3 L0 6 L9 -3 M-17 2 V14 H17 V2"/></g>
+  </g>
+  <g id="st3" transform="translate(380 560)">
+    <circle r="50" fill="none" stroke="#2c2f35" stroke-width="4"/>
+    <circle class="arc" r="50" fill="none" stroke-width="4" stroke-linecap="round" transform="rotate(-90)" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+    <g class="ico" fill="none" stroke="#8a8f99" stroke-width="3.2" stroke-linejoin="round"><rect x="-16" y="-4" width="22" height="20" rx="3"/><path d="M-10 -10 H12 V10 M-4 -16 H18 V4"/></g>
+  </g>
+  <text id="l1" x="288" y="287" text-anchor="end" font-size="22" font-weight="600" fill="#8a8f99">find</text>
+  <text id="l2" x="288" y="427" text-anchor="end" font-size="22" font-weight="600" fill="#8a8f99">move</text>
+  <text id="l3" x="288" y="567" text-anchor="end" font-size="22" font-weight="600" fill="#8a8f99">store</text>
+  <text id="r1" x="474" y="274" font-size="15" fill="#5c616b">C-FIND · Study Root</text>
+  <text id="r1b" x="474" y="296" font-size="15" fill="#5c616b">matches come back</text>
+  <text id="r2" x="474" y="414" font-size="15" fill="#5c616b">C-MOVE → WS_VIEWER</text>
+  <text id="r2b" x="474" y="436" font-size="15" fill="#5c616b">progress on lane ①</text>
+  <text id="r3" x="474" y="554" font-size="15" fill="#5c616b">C-STORE sub-ops</text>
+  <text id="r3b" x="474" y="576" font-size="15" fill="#5c616b">on new lane ②</text>
+
+  <rect id="badge" x="206" y="652" width="348" height="54" rx="14" fill="none" stroke="#7ed6a0" stroke-width="3"/>
+  <text id="badgeT" x="380" y="686" text-anchor="middle" font-size="20" font-weight="700" fill="#e9eaee" class="m"></text>
+  <text id="state" x="380" y="734" text-anchor="middle" font-size="14" class="m" fill="#7b808a"></text>
+
+  <!-- Workstation -->
+  <text id="wsL" x="105" y="742" text-anchor="middle" font-size="15" font-weight="700" class="m" fill="#5fc8c0"></text>
+  <g fill="none" stroke="#b9bcc4" stroke-width="3.5" stroke-linejoin="round">
+    <rect x="45" y="770" width="120" height="84" rx="8"/>
+    <path d="M95 854 L90 874 H120 L115 854 M76 878 H134"/>
+  </g>
+  <g id="list"></g>
+  <g id="tiles"></g>
+  <text x="105" y="948" text-anchor="middle" font-size="22" font-weight="600" fill="#c9ccd3">Workstation</text>
+  <text x="105" y="972" text-anchor="middle" font-size="13" fill="#7b808a" class="m">WS_VIEWER *</text>
+
+  <!-- Lanes -->
+  <line x1="175" y1="790" x2="610" y2="790" stroke="#22252a" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/>
+  <line x1="175" y1="880" x2="610" y2="880" stroke="#22252a" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/>
+  <g clip-path="url(#c1)"><line id="ln1" x1="175" y1="790" x2="610" y2="790" stroke="#9a9ea8" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/></g>
+  <g clip-path="url(#c2)"><line id="ln2" x1="175" y1="880" x2="610" y2="880" stroke="#9a9ea8" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/></g>
+  <text id="cap1" x="392" y="824" text-anchor="middle" font-size="13" class="m" fill="#5c616b">① query/retrieve · WS → PACS</text>
+  <text id="cap2" x="392" y="852" text-anchor="middle" font-size="13" class="m" fill="#5c616b">② storage · PACS → WS</text>
+
+  <!-- PACS -->
+  <text id="pacsL" x="675" y="742" text-anchor="middle" font-size="15" font-weight="700" class="m" fill="#5fc8c0"></text>
+  <g fill="none" stroke="#9a9ea8" stroke-width="3">
+    <rect x="614" y="770" width="122" height="36" rx="8"/><rect x="614" y="815" width="122" height="36" rx="8"/><rect x="614" y="860" width="122" height="36" rx="8"/>
+    <path d="M688 780 v16 M698 780 v16 M708 780 v16 M718 780 v16 M688 825 v16 M698 825 v16 M708 825 v16 M718 825 v16 M688 870 v16 M698 870 v16 M708 870 v16 M718 870 v16" stroke-width="2"/>
+  </g>
+  <circle class="led" cx="634" cy="788" r="6" fill="none" stroke="#7ed6a0" stroke-width="2.5"/>
+  <circle class="led" cx="634" cy="833" r="6" fill="none" stroke="#7ed6a0" stroke-width="2.5"/>
+  <circle class="led" cx="634" cy="878" r="6" fill="none" stroke="#7ed6a0" stroke-width="2.5"/>
+  <text x="675" y="948" text-anchor="middle" font-size="22" font-weight="600" fill="#c9ccd3">PACS</text>
+  <text x="675" y="972" text-anchor="middle" font-size="13" fill="#7b808a" class="m">PACS_SCP *</text>
+
+  <g id="pk"></g>
+
+  <!-- Detail card -->
+  <rect x="36" y="1000" width="688" height="424" rx="16" fill="#0b0c0e" stroke="#26292e" stroke-width="2"/>
+  <text id="cT" x="62" y="1040" font-size="22" font-weight="700" class="m"></text>
+  <text id="cH" x="698" y="1040" text-anchor="end" font-size="15" class="m" fill="#7b808a"></text>
+  <text id="cD" x="62" y="1068" font-size="16" fill="#b9bcc4"></text>
+  <g id="bytes"></g>
+  <g id="rows"></g>
+  <g id="credit">
+    <line x1="230" y1="1454" x2="530" y2="1454" stroke="#26292e" stroke-width="2"/>
+    <text x="380" y="1484" text-anchor="middle" font-size="18"><tspan font-weight="700" fill="#e9eaee">Mustafa Elattar</tspan><tspan fill="#5c616b">  ·  </tspan><tspan class="m" font-weight="600" fill="#f5cf3a">animations.melattar.com</tspan></text>
+  </g>
+</svg>
+
+<div class="bar">
+  <button id="play" type="button" aria-label="Pause">❚❚ Pause</button>
+  <input id="scrub" type="range" min="0" max="49.6" step="any" value="0" aria-label="Timeline">
+  <button id="sp" type="button" aria-label="Playback speed">1×</button>
+</div>
+<div class="bar">
+  <button type="button" data-t="1.0">Associate ①</button>
+  <button type="button" data-t="4.6">C-FIND</button>
+  <button type="button" data-t="6.4">Matches</button>
+  <button type="button" data-t="11.6">C-MOVE</button>
+  <button type="button" data-t="13.2">Associate ②</button>
+  <button type="button" data-t="16.4">C-STORE</button>
+  <button type="button" data-t="24.0">Final status</button>
+</div>
+<h2>Message log</h2>
+<ol id="log"></ol>
+<p class="note">SOP class UIDs, tags and status codes are the real DICOM values. AE titles, patient details, dates and instance UIDs (marked *) are sample values. A real CT study has hundreds of images; three are shown for brevity. Space toggles play.</p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const mk=(tag,at,parent)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(parent)parent.appendChild(e);return e};
+const K=1.6,T=31,L=200,R=585,LY={1:790,2:880};
+const C={y:'#f5cf3a',g:'#7ed6a0',t:'#5fc8c0',r:'#f2907e',dim:'#8a8f99',dark:'#5c616b',ink:'#e9eaee'};
+const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const ease=p=>p<.5?2*p*p:1-((-2*p+2)**2)/2;
+
+const msgs=[];
+const add=(s,l,dir,c,n,card,kind='env',d=1.4)=>msgs.push({s,l,dir,c,n,card,kind,d});
+add(1.0,1,1,C.y,'A-ASSOCIATE-RQ','rq1');
+add(2.8,1,-1,C.g,'A-ASSOCIATE-AC','ac1');
+add(4.6,1,1,C.y,'C-FIND-RQ','find');
+add(6.4,1,-1,C.t,'C-FIND-RSP','m0');add(7.6,1,-1,C.t,'C-FIND-RSP','m1');add(8.8,1,-1,C.t,'C-FIND-RSP','m2');
+add(10.0,1,-1,C.g,'C-FIND-RSP','fdone');
+add(11.6,1,1,C.y,'C-MOVE-RQ','move');
+add(13.2,2,-1,C.y,'A-ASSOCIATE-RQ','rq2');
+add(14.8,2,1,C.g,'A-ASSOCIATE-AC','ac2');
+for(let i=0;i<3;i++){const b=16.4+i*2.2;
+  add(b,2,-1,C.t,'C-STORE-RQ','st'+i,'pkts',1.0);
+  add(b+1.4,2,1,C.g,'C-STORE-RSP',null,'env',1.0);
+  if(i<2)add(b+1.6,1,-1,C.t,'C-MOVE-RSP','mp'+i);}
+add(23.4,2,-1,C.r,'A-RELEASE-RQ','rel2');add(24.6,2,1,C.r,'A-RELEASE-RP',null);
+add(24.0,1,-1,C.g,'C-MOVE-RSP','mdone');
+add(26.2,1,1,C.r,'A-RELEASE-RQ','rel1');add(27.6,1,-1,C.r,'A-RELEASE-RP',null);
+const PK=4,PG=.18,arr=m=>m.s+(m.kind==='pkts'?(PK-1)*PG:0)+m.d;
+
+const LVL=[['PATIENT',1],['STUDY',1],['SERIES',1],['IMAGE',1]];
+const PDT=[['type 04',1],['rsv',.7],['PDU length',1.3],['PDV length',1.3],['ctx ID',.9],['ctrl',.8],['command / data',2.4]];
+const studies=[['20260214','CT CHEST W/O CONTRAST'],['20260611','CT ABDOMEN PELVIS'],['20261102','CT HEAD']];
+const CD={
+ rq1:{name:'A-ASSOCIATE-RQ ①',hex:'PDU 0x01',c:C.y,desc:'The workstation opens a query/retrieve association to the PACS.',bl:'Proposed presentation contexts',bytes:[['Study Root FIND',1],['Study Root MOVE',1],['Verification',1]],
+  rows:[['Calling AE','WS_VIEWER *'],['Called AE','PACS_SCP *'],['Context 1','Study Root Q/R · FIND'],['','1.2.840.10008.5.1.4.1.2.2.1'],['Context 3','Study Root Q/R · MOVE'],['','1.2.840.10008.5.1.4.1.2.2.2'],['Transfer syntax','Explicit VR LE · Implicit VR LE'],['Also exists','Patient Root …5.1.4.1.2.1.1 / .1.2']]},
+ ac1:{name:'A-ASSOCIATE-AC ①',hex:'PDU 0x02',c:C.g,desc:'The PACS accepts both the FIND and the MOVE contexts.',bl:'Accepted presentation contexts',bytes:[['FIND ✓',1],['MOVE ✓',1],['Verification ✓',1]],
+  rows:[['Context 1','0 · accepted · Explicit VR LE'],['Context 3','0 · accepted · Explicit VR LE'],['Max PDU','16384 bytes'],['Association ①','established (Sta6)']]},
+ find:{name:'C-FIND-RQ',hex:'P-DATA-TF 0x04',c:C.y,desc:'Asks: which studies match these keys? Empty keys mean "send this back".',bl:'Query/Retrieve level',bytes:LVL,hi:1,
+  rows:[['(0000,0100)','Command field 0x0020 C-FIND-RQ'],['(0000,0002)','SOP class …5.1.4.1.2.2.1'],['(0008,0052)','Q/R level STUDY'],['(0010,0020)','Patient ID EG-104233 *  (match)'],['(0008,0020)','Study date 20260101-  (range)'],['(0008,0061)','Modalities in study CT  (match)'],['(0010,0010)','Patient name  (empty → return)'],['(0008,1030)','Study description  (empty → return)'],['(0020,000D)','Study instance UID  (empty → return)']]},
+ fdone:{name:'C-FIND-RSP · final',hex:'status 0x0000',c:C.g,desc:'No more matches: a final response with no identifier.',bl:'Query/Retrieve level',bytes:LVL,hi:1,
+  rows:[['(0000,0900)','Status 0x0000 · Success'],['(0000,0800)','Data set type 0x0101 = none'],['Matches','3 studies returned'],['Stop early','C-CANCEL-RQ (0x0FFF)'],['Next','user picks CT HEAD, 2026-11-02']]},
+ move:{name:'C-MOVE-RQ',hex:'P-DATA-TF 0x04',c:C.y,desc:'Asks the PACS to send that study to a named AE: the workstation itself.',bl:'Query/Retrieve level',bytes:LVL,hi:1,
+  rows:[['(0000,0100)','Command field 0x0021 C-MOVE-RQ'],['(0000,0002)','SOP class …5.1.4.1.2.2.2'],['(0000,0600)','Move destination WS_VIEWER'],['(0008,0052)','Q/R level STUDY'],['(0020,000D)','Study UID 1.2.826.0.1.3680043.2.1125.1.3 *'],['Key point','PACS must already know WS_VIEWER IP + port'],['vs C-GET','C-GET returns images on the same association']]},
+ rq2:{name:'A-ASSOCIATE-RQ ②',hex:'PDU 0x01',c:C.y,desc:'Roles flip: the PACS opens a NEW association back to the workstation.',bl:'Roles on association ②',bytes:[['PACS = Storage SCU',1],['WS = Storage SCP',1]],
+  rows:[['Calling AE','PACS_SCP *'],['Called AE','WS_VIEWER *'],['Direction','PACS → WS (reverse of ①)'],['Context','CT Image Storage'],['','1.2.840.10008.5.1.4.1.1.2'],['Transfer syntax','Explicit VR LE'],['Classic failure','WS firewall blocks the incoming port'],['Unknown AE','C-MOVE-RSP 0xA801 · destination unknown']]},
+ ac2:{name:'A-ASSOCIATE-AC ②',hex:'PDU 0x02',c:C.g,desc:'The workstation, listening as a Storage SCP, accepts.',bl:'Roles on association ②',bytes:[['PACS = Storage SCU',1],['WS = Storage SCP',1]],
+  rows:[['Context','0 · accepted · Explicit VR LE'],['WS listens on','port 11112 *'],['Association ②','established (Sta6)'],['Meanwhile','association ① stays open, waiting']]},
+ rel2:{name:'A-RELEASE ②',hex:'PDU 0x05 / 0x06',c:C.r,desc:'All images sent: the PACS releases association ②.',bl:'',bytes:[],
+  rows:[['A-RELEASE-RQ','PACS → WS'],['A-RELEASE-RP','WS → PACS'],['TCP','connection ② closed']]},
+ mdone:{name:'C-MOVE-RSP · final',hex:'status 0x0000',c:C.g,desc:'All sub-operations finished: the move succeeded.',bl:'Sub-operation counters',bytes:[['remaining 0',1],['completed 3',1],['failed 0',1],['warning 0',1]],hi:1,
+  rows:[['(0000,0900)','Status 0x0000 · Success'],['(0000,1020)','Remaining 0'],['(0000,1021)','Completed 3'],['(0000,1022)','Failed 0'],['(0000,1023)','Warning 0'],['Partial failure','0xB000 + list of failed instance UIDs']]},
+ rel1:{name:'A-RELEASE ①',hex:'PDU 0x05 / 0x06',c:C.r,desc:'The workstation releases the query/retrieve association.',bl:'',bytes:[],
+  rows:[['A-RELEASE-RQ','WS → PACS'],['A-RELEASE-RP','PACS → WS'],['TCP','connection ① closed']]},
+ done:{name:'STUDY READY',hex:'idle',c:C.g,desc:'Found with C-FIND, delivered by C-MOVE over a second association.',bl:'',bytes:[],
+  rows:[['Associations','2 (① query/retrieve, ② storage)'],['C-FIND responses','3 pending + 1 final'],['C-STORE sub-ops','3, each answered 0x0000'],['Images on WS','3'],['Alternative','C-GET: same association, no call-back'],['Modern','DICOMweb QIDO-RS + WADO-RS'],['Loop','restarts']]}};
+studies.forEach(([d,desc],i)=>{CD['m'+i]={name:'C-FIND-RSP · match '+(i+1),hex:'status 0xFF00',c:C.t,desc:'One pending response per matching study, each with an identifier.',bl:'Query/Retrieve level',bytes:LVL,hi:1,
+  rows:[['(0000,0900)','Status 0xFF00 · Pending'],['(0010,0010)','Patient name HASSAN^MONA *'],['(0010,0020)','Patient ID EG-104233 *'],['(0008,0020)','Study date '+d+' *'],['(0008,1030)','Description '+desc+' *'],['(0008,0061)','Modalities CT'],['(0020,000D)','Study UID …2.1125.1.'+(i+1)+' *'],['(0008,0054)','Retrieve AE PACS_SCP']]}});
+for(let i=0;i<3;i++)CD['st'+i]={name:'C-STORE sub-op '+(i+1)+'/3',hex:'on association ②',c:C.t,desc:'Each image travels as a C-STORE on association ②.',bl:'P-DATA-TF layout',bytes:PDT,hi:6,
+  rows:[['(0000,0100)','Command field 0x0001 C-STORE-RQ'],['(0000,1030)','Move originator AE WS_VIEWER'],['(0000,1031)','Move originator msg ID 1'],['(0000,1000)','SOP instance …2.1125.3.'+(i+1)+' *'],['Image','512 × 512 · 16-bit · ≈ 512 KB'],['Reply','C-STORE-RSP 0x0000 → PACS']]};
+for(let i=0;i<2;i++)CD['mp'+i]={name:'C-MOVE-RSP · pending',hex:'status 0xFF00',c:C.t,desc:'A progress report sent back on association ①.',bl:'Sub-operation counters',bytes:[['remaining '+(2-i),1],['completed '+(i+1),1],['failed 0',1],['warning 0',1]],hi:1,
+  rows:[['(0000,0900)','Status 0xFF00 · Pending'],['(0000,1020)','Remaining '+(2-i)],['(0000,1021)','Completed '+(i+1)],['(0000,1022)','Failed 0'],['(0000,1023)','Warning 0']]};
+const cards=[{s:0,id:'idle'},...msgs.filter(m=>m.card).map(m=>({s:m.s,id:m.card})),{s:29.0,id:'done'}].sort((a,b)=>a.s-b.s);
+CD.idle={name:'READY',hex:'idle',c:C.dim,desc:'A radiologist wants this patient\'s earlier CT studies on the workstation.',bl:'',bytes:[],
+  rows:[['Workstation','WS_VIEWER * · Q/R SCU + Storage SCP'],['PACS','PACS_SCP * · Q/R SCP + Storage SCU'],['Step 1','C-FIND: search'],['Step 2','C-MOVE: fetch'],['Step 3','C-STORE: images arrive']]};
+
+const logEv=[[1.0,'①→','A-ASSOCIATE-RQ','FIND + MOVE contexts'],[2.8,'①←','A-ASSOCIATE-AC','accepted'],[4.6,'①→','C-FIND-RQ','level STUDY · PatientID'],
+ [6.4,'①←','C-FIND-RSP 0xFF00','match 1'],[7.6,'①←','C-FIND-RSP 0xFF00','match 2'],[8.8,'①←','C-FIND-RSP 0xFF00','match 3'],[10.0,'①←','C-FIND-RSP 0x0000','done, 3 matches'],
+ [11.6,'①→','C-MOVE-RQ','dest WS_VIEWER'],[13.2,'②←','A-ASSOCIATE-RQ','PACS calls back'],[14.8,'②→','A-ASSOCIATE-AC','storage accepted'],
+ [16.4,'②←','C-STORE-RQ','image 1'],[18.0,'①←','C-MOVE-RSP 0xFF00','1 done · 2 left'],[18.6,'②←','C-STORE-RQ','image 2'],[20.2,'①←','C-MOVE-RSP 0xFF00','2 done · 1 left'],[20.8,'②←','C-STORE-RQ','image 3'],
+ [23.4,'②←','A-RELEASE-RQ',''],[24.0,'①←','C-MOVE-RSP 0x0000','3 completed'],[24.6,'②→','A-RELEASE-RP',''],[26.2,'①→','A-RELEASE-RQ',''],[27.6,'①←','A-RELEASE-RP',''],[29.0,'✓','Study ready','3 images on WS']];
+
+// build packets
+const pk=$('pk');
+msgs.forEach(m=>{
+  const g=mk('g',{opacity:0},pk);m.g=g;m.parts=[];
+  if(m.kind==='env'){
+    mk('rect',{x:-28,y:-19,width:56,height:38,rx:6,fill:'#0b0d0f',stroke:m.c,'stroke-width':3.5},g);
+    mk('path',{d:'M-26 -16 L0 4 L26 -16',fill:'none',stroke:m.c,'stroke-width':3.5,'stroke-linejoin':'round'},g);
+  }else for(let i=0;i<PK;i++)m.parts.push(mk('rect',{width:20,height:14,rx:3,fill:m.c,y:-7},g));
+  const tx=mk('text',{y:m.l===1?-30:44,'text-anchor':'middle','font-size':14,'font-weight':700,class:'m',fill:m.c},g);tx.textContent=m.n;m.tx=tx;
+});
+// workstation screen
+const list=$('list'),tiles=$('tiles');
+const bars=[0,1,2].map(i=>mk('rect',{x:62,y:787+i*17,width:86,height:11,rx:3,fill:C.t,opacity:0},list));
+const tls=[0,1,2].map(i=>{const g=mk('g',{opacity:0},tiles);mk('rect',{x:59+i*31,y:784,width:28,height:56,rx:3,fill:'#15171b',stroke:'#3a3e46'},g);
+  mk('ellipse',{cx:73+i*31,cy:812,rx:11,ry:9,fill:'#6a6f78'},g);mk('circle',{cx:73+i*31,cy:816,r:2,fill:'#e9eaee'},g);return g});
+// card rows
+const rowEls=[];for(let i=0;i<9;i++){const y=1180+i*24.5;
+  rowEls.push([mk('text',{x:62,y,'font-size':15,fill:'#7b808a'},$('rows')),mk('text',{x:212,y,'font-size':15,fill:C.ink,class:'m'},$('rows'))])}
+const leds=[...document.querySelectorAll('.led')];
+let lastCard=-1,lastLog=-1;
+
+function render(pt){const t=pt/K;
+  // lanes
+  const a1=ease(cl((t-1)/1.4)),a2=ease(cl((t-13.2)/1.4));
+  $('c1r').setAttribute('width',(435*a1).toFixed(1));
+  $('c2r').setAttribute('x',(610-435*a2).toFixed(1));$('c2r').setAttribute('width',(435*a2).toFixed(1));
+  const o1=t>=4.2&&t<26.2,o2=t>=16.2&&t<23.4;
+  $('ln1').setAttribute('stroke',o1?C.g:'#9a9ea8');$('ln2').setAttribute('stroke',o2?C.g:'#9a9ea8');
+  $('ln1').setAttribute('opacity',(1-.8*cl((t-27.6)/1.4)).toFixed(2));$('ln2').setAttribute('opacity',(1-.8*cl((t-24.6)/1.4)).toFixed(2));
+  const live1=t>=1&&t<29,live2=t>=13.2&&t<26;
+  $('cap1').setAttribute('fill',live1?'#c9ccd3':C.dark);$('cap2').setAttribute('fill',live2?'#c9ccd3':C.dark);
+  const s1=t<1?'idle':t<4.2?'opening':t<26.2?'open':t<29?'releasing':'closed';
+  const s2=t<13.2?'—':t<16.2?'opening':t<23.4?'open':t<26?'releasing':'closed';
+  $('state').textContent=`association ① ${s1}  ·  association ② ${s2}`;
+
+  // stages
+  const P=[cl((t-1)/10.4),cl((t-11.6)/13.8),cl((t-13.2)/12.8)];
+  const ON=[t<11.6,t>=11.6&&t<25.4,t>=13.2&&t<26];
+  const cols=[C.y,C.y,C.t];
+  P.forEach((p,i)=>{const n=i+1,on=ON[i],done=p>=1,g=$('st'+n),arc=g.querySelector('.arc');
+    arc.setAttribute('stroke-dashoffset',(314.16*(1-p)).toFixed(1));arc.setAttribute('stroke',done?C.g:cols[i]);
+    g.querySelector('.ico').setAttribute('stroke',on?cols[i]:done?C.g:C.dim);
+    $('l'+n).setAttribute('fill',on?cols[i]:done?'#c9ccd3':C.dim);
+    $('r'+n).setAttribute('fill',on?'#c9ccd3':C.dark);$('r'+n+'b').setAttribute('fill',on?'#c9ccd3':C.dark);
+    g.setAttribute('filter',on?'url(#glow)':'')});
+
+  // packets
+  msgs.forEach(m=>{
+    const y=LY[m.l],X=p=>{const e=ease(p);return m.dir>0?L+(R-L)*e:R-(R-L)*e};
+    if(m.kind==='env'){const p=(t-m.s)/m.d;
+      if(p>=0&&p<=1){m.g.setAttribute('transform',`translate(${X(p).toFixed(1)} ${y})`);m.g.setAttribute('opacity',(cl(p*6)*cl((1-p)*6)).toFixed(2))}
+      else m.g.setAttribute('opacity',0);
+    }else{let any=false;
+      m.g.setAttribute('transform',`translate(0 ${y})`);
+      m.parts.forEach((r,i)=>{const p=(t-m.s-i*PG)/m.d;
+        if(p>=0&&p<=1){any=true;r.setAttribute('x',(X(p)-10).toFixed(1));r.setAttribute('opacity',(cl(p*6)*cl((1-p)*6)).toFixed(2))}else r.setAttribute('opacity',0)});
+      const p0=cl((t-m.s)/m.d);m.tx.setAttribute('x',X(p0).toFixed(1));
+      m.g.setAttribute('opacity',any?1:0);}
+  });
+
+  // labels above nodes, screen
+  const nm=msgs.filter(m=>/^m\d$/.test(m.card||'')&&t>=arr(m)).length;
+  const ns=msgs.filter(m=>m.kind==='pkts'&&t>=arr(m)).length;
+  bars.forEach((b,i)=>b.setAttribute('opacity',t<13.2&&i<nm?(i===2&&t>=11.6?1:.85):0));
+  bars[2].setAttribute('fill',t>=10?C.y:C.t);
+  tls.forEach((g,i)=>g.setAttribute('opacity',t>=13.2&&i<ns?1:t>=13.2?.25:0));
+  tls.forEach((g,i)=>g.querySelector('ellipse').setAttribute('opacity',i<ns?1:0));
+  const ws=$('wsL'),pa=$('pacsL');
+  ws.textContent=t>=29?'study ready ✓':t>=13.2?`images ${ns}/3`:t>=7.8?`${nm} matches`:'';
+  ws.setAttribute('fill',t>=29||(t>=11.4&&t<13.2)?C.g:C.t);
+  if(t>=11.4&&t<13.2)ws.textContent="pick CT HEAD";
+  pa.textContent=t>=6&&t<11?'searching…':t>=13&&t<26?`sending ${ns}/3`:'';
+
+
+  leds.forEach(l=>l.setAttribute('fill','none'));
+  msgs.forEach((m,i)=>{const a=arr(m);if(m.dir>0&&t>=a&&t<a+.35)leds[i%3].setAttribute('fill',C.g)});
+
+  // card
+  let ci=0;cards.forEach((c,i)=>{if(t>=c.s)ci=i});
+  const cs=cards[ci],cd=CD[cs.id];
+  if(ci!==lastCard){lastCard=ci;
+    $('cT').textContent=cd.name;$('cT').setAttribute('fill',cd.c);$('cH').textContent=cd.hex;$('cD').textContent=cd.desc;
+    rowEls.forEach(([k,v],i)=>{const r=cd.rows[i];k.textContent=r?r[0]:'';v.textContent=r?r[1]:''});
+    const bg=$('bytes');bg.textContent='';
+    if(cd.bytes.length){mk('text',{x:62,y:1098,'font-size':13,fill:'#7b808a'},bg).textContent=cd.bl}
+    const tot=cd.bytes.reduce((a,b)=>a+b[1],0);let bx=62;
+    cd.bytes.forEach(([n,w],i)=>{const W=636*w/tot,hi=i===cd.hi;
+      mk('rect',{x:bx+1,y:1108,width:W-2,height:38,rx:5,fill:hi?cd.c:'#15171b',stroke:cd.c,'stroke-opacity':.55},bg);
+      mk('text',{x:bx+W/2,y:1132,'text-anchor':'middle','font-size':13,class:'m',fill:hi?'#000':'#c9ccd3'},bg).textContent=n;bx+=W});
+    $('badgeT').textContent=cd.name;$('badge').setAttribute('stroke',cd.c);
+  }
+  rowEls.forEach(([k,v],i)=>{const o=cl((t-cs.s-.15-i*.1)/.25).toFixed(2);k.setAttribute('opacity',o);v.setAttribute('opacity',o)});
+
+  const nLog=logEv.filter(e=>t>=e[0]).length;
+  if(nLog!==lastLog){lastLog=nLog;const lg=$('log');lg.textContent='';
+    logEv.slice(0,nLog).forEach((e,i)=>{const li=document.createElement('li');if(i===nLog-1)li.className='now';
+      [['a',e[1]],['b',e[2]],['c',e[3]]].forEach(([c,v])=>{const sp=document.createElement('span');sp.className=c;sp.textContent=v;li.appendChild(sp)});lg.appendChild(li)})}
+}
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let t=reduce?12.5*K:0,playing=!reduce,speed=1,last=performance.now();
+const play=$('play'),scrub=$('scrub'),sp=$('sp');
+function setPlay(v){playing=v;play.textContent=v?'❚❚ Pause':'▶ Play';play.setAttribute('aria-label',v?'Pause':'Play')}
+setPlay(playing);
+play.addEventListener('click',()=>setPlay(!playing));
+scrub.addEventListener('input',()=>{t=+scrub.value;render(t)});
+sp.addEventListener('click',()=>{speed=speed===1?2:speed===2?.5:1;sp.textContent=speed+'×'});
+document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{t=+b.dataset.t*K;render(t);scrub.value=t}));
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='INPUT'){e.preventDefault();setPlay(!playing)}});
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){t+=dt*speed;if(t>T*K)t=0;scrub.value=t;render(t)}
+  requestAnimationFrame(loop)}
+render(t);scrub.value=t;requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

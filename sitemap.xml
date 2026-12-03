@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://animations.melattar.com/</loc></url>
+  <url><loc>https://animations.melattar.com/clips/tcp-connection/</loc></url>
+  <url><loc>https://animations.melattar.com/interactive/tcp-connection/</loc></url>
+  <url><loc>https://animations.melattar.com/clips/dicom-tcp-connection/</loc></url>
+  <url><loc>https://animations.melattar.com/interactive/dicom-tcp-connection/</loc></url>
+  <url><loc>https://animations.melattar.com/clips/dicom-c-echo/</loc></url>
+  <url><loc>https://animations.melattar.com/interactive/dicom-c-echo/</loc></url>
+  <url><loc>https://animations.melattar.com/clips/dicom-c-store/</loc></url>
+  <url><loc>https://animations.melattar.com/interactive/dicom-c-store/</loc></url>
+  <url><loc>https://animations.melattar.com/clips/dicom-query-retrieve/</loc></url>
+  <url><loc>https://animations.melattar.com/interactive/dicom-query-retrieve/</loc></url>
+  <url><loc>https://animations.melattar.com/clips/x-ray/</loc></url>
+  <url><loc>https://animations.melattar.com/interactive/x-ray/</loc></url>
+  <url><loc>https://animations.melattar.com/clips/ct/</loc></url>
+  <url><loc>https://animations.melattar.com/interactive/ct/</loc></url>
+  <url><loc>https://animations.melattar.com/clips/mri/</loc></url>
+  <url><loc>https://animations.melattar.com/interactive/mri/</loc></url>
+  <url><loc>https://animations.melattar.com/clips/ultrasound/</loc></url>
+  <url><loc>https://animations.melattar.com/interactive/ultrasound/</loc></url>
+  <url><loc>https://animations.melattar.com/clips/mammography-tomosynthesis/</loc></url>
+  <url><loc>https://animations.melattar.com/interactive/mammography-tomosynthesis/</loc></url>
+  <url><loc>https://animations.melattar.com/clips/mammography/</loc></url>
+  <url><loc>https://animations.melattar.com/interactive/mammography/</loc></url>
+  <url><loc>https://animations.melattar.com/clips/digital-pathology/</loc></url>
+  <url><loc>https://animations.melattar.com/interactive/digital-pathology/</loc></url>
+</urlset>

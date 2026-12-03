@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MRI Explained</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm technical explainer, same series as the X-ray and CT clips.
+   IDEA: follow one voxel's magnetisation while the pulse sequence fills k-space, then Fourier-transform it into a brain slice.
+   PICTURE: proton spins aligning in B0, the net vector tipping and relaxing, a spin-echo pulse diagram, live k-space and FFT images.
+   COLOUR and TYPE: black field; yellow = RF/M vector, green = Mz/T1, teal = spins/k-space, coral = gradients. Inter + JetBrains Mono.
+   LAYOUT: spin physics + sequence diagram left, k-space + image right, detail card below, credit footer. */
+:root{color-scheme:dark;--bg:#000;--ink:#e9eaee;--dim:#7b808a;--line:#3a3e46;--y:#f5cf3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 12px 32px}
+svg#stage{display:block;width:100%;height:auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button{font:600 15px Inter,sans-serif;color:var(--ink);background:#15171b;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#5a5f69}
+button:focus-visible,input:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+#play{min-width:96px}
+input[type=range]{flex:1 1 200px;accent-color:var(--y);height:44px}
+.note{color:var(--dim);font-size:13px;margin-top:12px}
+text{font-family:Inter,system-ui,sans-serif}
+.m{font-family:"JetBrains Mono",ui-monospace,monospace}
+</style>
+</head>
+<body>
+<main>
+<svg id="stage" viewBox="0 0 760 1266" role="img" aria-label="Animated diagram of MRI: proton spins align in the main field, an RF pulse tips the magnetisation, T1 and T2 relaxation, a spin-echo pulse sequence fills k-space line by line, and a 2D inverse Fourier transform reconstructs T1, T2 and proton-density weighted brain images that are stored as DICOM MR.">
+  <defs>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <clipPath id="kClip"><rect id="kR" x="432" y="214" width="240" height="0"/></clipPath>
+    <clipPath id="sigClip"><rect id="sigR" x="110" y="680" width="290" height="60"/></clipPath>
+  </defs>
+
+  <text x="380" y="86" text-anchor="middle" font-size="72" font-weight="800" fill="#f5cf3a" letter-spacing="-1">MRI</text>
+  <text x="380" y="132" text-anchor="middle" font-size="34" font-weight="700" fill="#f5cf3a">(Magnetic Resonance Imaging)</text>
+  <text x="380" y="172" text-anchor="middle" font-size="16" font-weight="600" fill="#b9bcc4" letter-spacing="4">ALIGN · EXCITE · ENCODE · RECONSTRUCT</text>
+
+  <!-- Panel A: protons -->
+  <g id="pA">
+    <line x1="46" y1="408" x2="46" y2="222" stroke="#5fc8c0" stroke-width="5" id="b0l" opacity="0"/>
+    <path d="M36 228 L46 208 L56 228 Z" fill="#5fc8c0" id="b0h" opacity="0"/>
+    <text x="46" y="428" text-anchor="middle" font-size="14" font-weight="700" class="m" fill="#5fc8c0" id="b0t" opacity="0">B₀</text>
+    <g id="spins"></g>
+  </g>
+  <!-- Panel A: vector view -->
+  <g id="pV" opacity="0">
+    <path id="xyc" fill="none" stroke="#3a3e46" stroke-width="2"/>
+    <line x1="215" y1="340" x2="215" y2="216" stroke="#6b707a" stroke-width="2"/>
+    <text x="224" y="222" font-size="13" class="m" fill="#9a9ea8">z (B₀)</text>
+    <line x1="95" y1="340" x2="335" y2="340" stroke="#3a3e46" stroke-width="2"/>
+    <text x="340" y="344" font-size="13" class="m" fill="#5c616b">x</text>
+    <line id="yax" stroke="#3a3e46" stroke-width="2"/>
+    <path id="trace" fill="none" stroke="#f5cf3a" stroke-width="1.5" opacity=".5"/>
+    <g id="iso"></g>
+    <line id="mz" x1="215" y1="340" stroke="#7ed6a0" stroke-width="5" stroke-linecap="round"/>
+    <path id="mv" fill="#f5cf3a" stroke="#f5cf3a" stroke-width="4" stroke-linejoin="round" filter="url(#glow)"/>
+    <text id="mlab" font-size="15" font-weight="700" class="m" fill="#f5cf3a">M</text>
+    <text id="rf" x="215" y="410" text-anchor="middle" font-size="14" font-weight="700" class="m" fill="#f5cf3a"></text>
+  </g>
+  <g id="pG" opacity="0">
+    <g id="grid"></g>
+    <text x="215" y="434" text-anchor="middle" font-size="12" class="m" fill="#f2907e">x → precession frequency</text>
+    <text x="100" y="318" text-anchor="middle" font-size="12" class="m" fill="#f2907e" transform="rotate(-90 100 318)">y → phase twist</text>
+  </g>
+  <g id="pC" opacity="0">
+    <text id="cL1" x="70" y="462" font-size="13" fill="#5fc8c0">coil signal = sum of every voxel's arrow</text>
+    <line x1="70" y1="520" x2="400" y2="520" stroke="#3a3e46" stroke-width="1.5"/>
+    <path id="coilS" fill="none" stroke="#5fc8c0" stroke-width="2"/>
+    <text id="cL2" x="70" y="582" font-size="13" fill="#f5cf3a"></text>
+    <g id="links" stroke="#26292e" stroke-width="1.5" stroke-dasharray="3 4"></g>
+    <g id="bars"></g>
+    <line x1="105" y1="700" x2="325" y2="700" stroke="#3a3e46" stroke-width="1.5"/>
+    <text id="cL3" x="215" y="724" text-anchor="middle" font-size="12" class="m" fill="#9a9ea8"></text>
+    <text id="cL4" x="215" y="760" text-anchor="middle" font-size="14" font-weight="700" class="m" fill="#f5cf3a"></text>
+  </g>
+  <text id="aL" x="215" y="200" text-anchor="middle" font-size="13" fill="#7b808a"></text>
+
+  <!-- Panel B: relaxation plots -->
+  <g id="pP" opacity="0">
+    <text x="70" y="458" font-size="13" fill="#7ed6a0">Mz: T1 recovery (longitudinal)</text>
+    <line x1="70" y1="560" x2="400" y2="560" stroke="#3a3e46" stroke-width="2"/>
+    <path id="pz" fill="none" stroke="#7ed6a0" stroke-width="2.5"/>
+    <text x="70" y="598" font-size="13" fill="#f5cf3a">Mxy signal: T2 decay (FID)</text>
+    <line x1="70" y1="670" x2="400" y2="670" stroke="#3a3e46" stroke-width="2"/>
+    <path id="pxy" fill="none" stroke="#f5cf3a" stroke-width="2"/>
+    <path id="pxe" fill="none" stroke="#f5cf3a" stroke-width="1.5" stroke-dasharray="4 4" opacity=".6"/>
+    <text x="400" y="762" text-anchor="end" font-size="13" class="m" fill="#7b808a">time →</text>
+  </g>
+  <!-- Panel B: pulse sequence -->
+  <g id="pS" opacity="0">
+    <text x="70" y="452" font-size="13" fill="#7b808a">spin-echo pulse sequence (one TR)</text>
+    <g font-size="13" font-weight="600" class="m" text-anchor="end">
+      <text x="100" y="485" fill="#f5cf3a">RF</text><text x="100" y="545" fill="#f2907e">G slice</text><text x="100" y="605" fill="#f2907e">G phase</text><text x="100" y="665" fill="#f2907e">G freq</text><text x="100" y="725" fill="#5fc8c0">signal</text>
+    </g>
+    <g stroke="#26292e" stroke-width="1.5"><line x1="110" y1="480" x2="400" y2="480"/><line x1="110" y1="540" x2="400" y2="540"/><line x1="110" y1="600" x2="400" y2="600"/><line x1="110" y1="660" x2="400" y2="660"/><line x1="110" y1="720" x2="400" y2="720"/></g>
+    <path id="sRF" fill="none" stroke="#f5cf3a" stroke-width="2.2"/>
+    <path id="sGs" fill="#f2907e" fill-opacity=".25" stroke="#f2907e" stroke-width="2"/>
+    <g id="ladder"></g>
+    <path id="sGf" fill="#f2907e" fill-opacity=".25" stroke="#f2907e" stroke-width="2"/>
+    <g clip-path="url(#sigClip)"><path id="sSig" fill="none" stroke="#5fc8c0" stroke-width="2"/></g>
+    <text x="150" y="468" font-size="12" class="m" fill="#f5cf3a">90°</text>
+    <text x="232" y="466" font-size="12" class="m" fill="#f5cf3a">180°</text>
+    <path d="M133 752 V744 H296 V752" fill="none" stroke="#7b808a" stroke-width="1.5"/>
+    <text x="214" y="766" text-anchor="middle" font-size="12" class="m" fill="#9a9ea8">TE</text>
+    <text x="398" y="766" text-anchor="end" font-size="12" class="m" fill="#9a9ea8">TR →</text>
+    <line id="ph" y1="470" y2="740" stroke="#e9eaee" stroke-width="1.5" opacity=".8"/>
+  </g>
+
+  <!-- right: k-space + image -->
+  <text id="kL" x="432" y="206" font-size="13" fill="#7b808a">k-space (spatial frequencies)</text>
+  <rect x="432" y="214" width="240" height="240" rx="4" fill="#08090a" stroke="#3a3e46" stroke-width="2"/>
+  <g id="krows"></g>
+  <text id="krL" x="440" y="324" font-size="12" class="m" fill="#f5cf3a" opacity="0">centre lines (ky 0…3)</text>
+  <g clip-path="url(#kClip)"><image id="kimg" x="432" y="214" width="240" height="240" preserveAspectRatio="none"/></g>
+  <path id="kmask" fill="#000" fill-rule="evenodd" opacity="0"/>
+  <line id="kline" x1="432" x2="672" stroke="#f5cf3a" stroke-width="2" opacity="0"/>
+  <text id="kcnt" x="664" y="446" text-anchor="end" font-size="12" class="m" fill="#f5cf3a"></text>
+
+  <text id="iL" x="432" y="472" font-size="13" fill="#7b808a">image = inverse 2D FFT of k-space</text>
+  <rect x="432" y="480" width="240" height="240" rx="6" fill="#08090a" stroke="#3a3e46" stroke-width="2"/>
+  <text id="noimg" x="552" y="604" text-anchor="middle" font-size="14" fill="#5c616b">waiting for k-space…</text>
+  <image id="img" x="432" y="480" width="240" height="240" preserveAspectRatio="none" opacity="0"/>
+  <rect id="frame" x="432" y="480" width="240" height="240" rx="6" fill="none" stroke="#3a3e46" stroke-width="2"/>
+  <g id="ov" font-size="12" class="m" fill="#e9eaee" opacity="0">
+    <text x="440" y="496">HASSAN^MONA *</text><text x="664" y="496" text-anchor="end">MR BRAIN</text>
+    <text x="440" y="712">1.5 T</text><text x="664" y="712" text-anchor="end">T1 SE *</text>
+  </g>
+  <text id="seq" x="552" y="746" text-anchor="middle" font-size="15" font-weight="700" class="m" fill="#f5cf3a"></text>
+  <text id="seq2" x="552" y="768" text-anchor="middle" font-size="13" class="m" fill="#9a9ea8"></text>
+  <g id="pacs" opacity="0" fill="none" stroke="#9a9ea8" stroke-width="2">
+    <rect x="696" y="560" width="50" height="16" rx="4"/><rect x="696" y="580" width="50" height="16" rx="4"/><rect x="696" y="600" width="50" height="16" rx="4"/>
+    <text x="721" y="634" text-anchor="middle" font-size="13" fill="#c9ccd3" stroke="none" font-weight="600">PACS</text>
+  </g>
+  <g id="envs"></g>
+
+  <!-- card -->
+  <rect x="36" y="812" width="688" height="384" rx="16" fill="#0b0c0e" stroke="#26292e" stroke-width="2"/>
+  <text id="cT" x="62" y="852" font-size="22" font-weight="700" class="m"></text>
+  <text id="cH" x="698" y="852" text-anchor="end" font-size="15" class="m" fill="#7b808a"></text>
+  <text id="cD" x="62" y="880" font-size="16" fill="#b9bcc4"></text>
+  <g id="rows"></g>
+
+  <g id="credit">
+    <line x1="230" y1="1220" x2="530" y2="1220" stroke="#26292e" stroke-width="2"/>
+    <text x="380" y="1250" text-anchor="middle" font-size="18"><tspan font-weight="700" fill="#e9eaee">Mustafa Elattar</tspan><tspan fill="#5c616b">  ·  </tspan><tspan class="m" font-weight="600" fill="#f5cf3a">animations.melattar.com</tspan></text>
+  </g>
+</svg>
+
+<div class="bar">
+  <button id="play" type="button" aria-label="Pause">❚❚ Pause</button>
+  <input id="scrub" type="range" min="0" max="65.8" step="any" value="0" aria-label="Timeline">
+  <button id="sp" type="button" aria-label="Playback speed">1×</button>
+</div>
+<div class="bar">
+  <button type="button" data-t="0">Protons</button>
+  <button type="button" data-t="2.5">Larmor</button>
+  <button type="button" data-t="5">RF pulse</button>
+  <button type="button" data-t="8">T1 / T2</button>
+  <button type="button" data-t="11">Spin echo</button>
+  <button type="button" data-t="13.5">Freq. encoding</button>
+  <button type="button" data-t="18">Phase encoding</button>
+  <button type="button" data-t="22.5">k-space fill</button>
+  <button type="button" data-t="30">k-space</button>
+  <button type="button" data-t="34">FFT</button>
+  <button type="button" data-t="36.5">Contrast</button>
+  <button type="button" data-t="42.5">DICOM</button>
+</div>
+<p class="note">The k-space and every image are computed live from a simple brain phantom with textbook 1.5 T tissue values (signal = PD·(1 − e^(−TR/T1))·e^(−TE/T2), 2D FFT), so they are illustrative, not patient images. Spin and vector motion is slowed and simplified for clarity. Values marked * are samples; DICOM tags and the MR Image Storage UID are standard. Space toggles play.</p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const mk=(tag,at,parent)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(parent)parent.appendChild(e);return e};
+const K=1.4,T=47;
+const C={y:'#f5cf3a',g:'#7ed6a0',t:'#5fc8c0',r:'#f2907e',dim:'#8a8f99',dark:'#5c616b',ink:'#e9eaee'};
+const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const ease=p=>{p=cl(p);return p<.5?2*p*p:1-((-2*p+2)**2)/2};
+let seed=5;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const gauss=()=>{let a=0;for(let i=0;i<4;i++)a+=rnd();return (a-2)*1.22};
+const arrowD=(x1,y1,x2,y2,hs=7)=>{const a=Math.atan2(y2-y1,x2-x1),L=Math.hypot(x2-x1,y2-y1);if(L<1)return '';
+  const bx=x2-hs*Math.cos(a),by=y2-hs*Math.sin(a),px=-Math.sin(a)*hs*.55,py=Math.cos(a)*hs*.55;
+  return `M${x1.toFixed(1)} ${y1.toFixed(1)} L${bx.toFixed(1)} ${by.toFixed(1)} M${(bx+px).toFixed(1)} ${(by+py).toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)} L${(bx-px).toFixed(1)} ${(by-py).toFixed(1)} Z`};
+
+// ---------- phantom + images ----------
+const N=128;
+// tissue: [PD, T1, T2]
+const TIS={air:[0,1,1],fat:[.9,260,70],bone:[.04,1000,1],csf:[1,4000,2000],gm:[.82,950,100],wm:[.70,600,80],les:[.9,1200,180]};
+function tissue(x,y){
+  const r=Math.sqrt((x/.40)**2+(y/.46)**2);if(r>1)return 'air';
+  if(r>.95)return 'fat';if(r>.89)return 'bone';if(r>.86)return 'csf';
+  const a=Math.atan2(y,x);
+  if((x-.19)**2+(y+.19)**2<.045**2)return 'les';
+  if(Math.abs(x)<.006&&y<-.08)return 'csf';
+  for(const s of[-1,1]){const dx=x-s*.065,dy=y+.03,ex=(dx*Math.cos(s*.25)+dy*Math.sin(s*.25))/.04,ey=(-dx*Math.sin(s*.25)+dy*Math.cos(s*.25))/.16;if(ex*ex+ey*ey<1)return 'csf'}
+  for(const s of[-1,1])if(((x-s*.15)/.06)**2+((y-.04)/.085)**2<1)return 'gm';
+  const wmB=.70+.06*Math.sin(9*a+.5)+.035*Math.sin(17*a);
+  return r>wmB?'gm':'wm'}
+const lab=[];for(let j=0;j<N;j++)for(let i=0;i<N;i++)lab.push(tissue((i+.5)/N-.5,(j+.5)/N-.5));
+const noiseF=new Float32Array(N*N).map(()=>gauss());
+function weighted(TR,TE){const out=new Float64Array(N*N);let mx=0;
+  for(let i=0;i<N*N;i++){const [pd,t1,t2]=TIS[lab[i]];const s=pd*(1-Math.exp(-TR/t1))*Math.exp(-TE/t2);out[i]=s;if(s>mx)mx=s}
+  for(let i=0;i<N*N;i++)out[i]=out[i]/mx+.012*noiseF[i];return out}
+// FFT
+function fft(re,im,inv){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+  for(let len=2;len<=n;len<<=1){const a=(inv?2:-2)*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);
+    for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const ur=re[i+k],ui=im[i+k],vr=re[i+k+len/2]*cr-im[i+k+len/2]*ci,vi=re[i+k+len/2]*ci+im[i+k+len/2]*cr;
+      re[i+k]=ur+vr;im[i+k]=ui+vi;re[i+k+len/2]=ur-vr;im[i+k+len/2]=ui-vi;const nr=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nr}}}
+  if(inv)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n}}
+function fft2(R,I,inv){const r=new Float64Array(N),im=new Float64Array(N);
+  for(let j=0;j<N;j++){for(let i=0;i<N;i++){r[i]=R[j*N+i];im[i]=I[j*N+i]}fft(r,im,inv);for(let i=0;i<N;i++){R[j*N+i]=r[i];I[j*N+i]=im[i]}}
+  for(let i=0;i<N;i++){for(let j=0;j<N;j++){r[j]=R[j*N+i];im[j]=I[j*N+i]}fft(r,im,inv);for(let j=0;j<N;j++){R[j*N+i]=r[j];I[j*N+i]=im[j]}}}
+const shift=a=>{const o=new Float64Array(N*N);for(let j=0;j<N;j++)for(let i=0;i<N;i++)o[((j+N/2)%N)*N+(i+N/2)%N]=a[j*N+i];return o};
+function url(arr,lo,hi){const cv=document.createElement('canvas');cv.width=N;cv.height=N;const cx=cv.getContext('2d'),im=cx.createImageData(N,N);
+  for(let i=0;i<N*N;i++){const v=Math.round(255*cl((arr[i]-lo)/(hi-lo)));im.data[4*i]=im.data[4*i+1]=im.data[4*i+2]=v;im.data[4*i+3]=255}
+  cx.putImageData(im,0,0);return cv.toDataURL()}
+const pct=(a,q)=>{const s=Float64Array.from(a).sort();return s[Math.floor(q*(s.length-1))]};
+function kOf(img){const R=Float64Array.from(img),I=new Float64Array(N*N);fft2(R,I,false);return [R,I]}
+function kUrl([R,I]){const m=new Float64Array(N*N);for(let i=0;i<N*N;i++)m[i]=Math.log(1+Math.hypot(R[i],I[i]));const s=shift(m);return url(s,pct(s,.3),pct(s,.9995))}
+function reconMasked([R,I],keep){const r=Float64Array.from(R),im=Float64Array.from(I);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const kx=i<N/2?i:i-N,ky=j<N/2?j:j-N;if(!keep(Math.hypot(kx,ky))){r[j*N+i]=0;im[j*N+i]=0}}
+  fft2(r,im,true);const m=new Float64Array(N*N);for(let i=0;i<N*N;i++)m[i]=Math.hypot(r[i],im[i]);return m}
+const CON=[['T1-weighted',500,15,'CSF dark · fat bright'],['T2-weighted',4000,100,'CSF and oedema bright'],['PD-weighted',3000,15,'proton density']];
+const IM=CON.map(([n,tr,te])=>weighted(tr,te));
+const KS=IM.map(kOf);
+const KU=KS.map(kUrl);
+const IU=IM.map(a=>url(a,0,pct(a,.997)));
+const RC=12;
+const cen=reconMasked(KS[0],d=>d<=RC),edg=reconMasked(KS[0],d=>d>RC);
+const CENU=url(cen,0,pct(cen,.997)),EDGU=url(edg,0,pct(edg,.995));
+
+// ---------- panel A: spins ----------
+const spins=[];
+for(let r=0;r<4;r++)for(let c=0;c<8;c++){const x=95+c*38,y=250+r*46,down=rnd()<.34;
+  spins.push({x,y,a0:rnd()*6.28,down,ph:rnd()*6.28,el:mk('path',{fill:down?'#5c616b':'#5fc8c0',stroke:down?'#5c616b':'#5fc8c0','stroke-width':2.5,'stroke-linejoin':'round'},$('spins'))})}
+// ---------- panel A: vector ----------
+const O={x:215,y:340},R=110;
+const P=(x,y,z)=>[O.x+R*(x-.45*y),O.y+R*(.30*y-z)];
+(function(){let d='';for(let a=0;a<=6.3;a+=.1){const [x,y]=P(Math.cos(a),Math.sin(a),0);d+=(d?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}$('xyc').setAttribute('d',d+'Z');
+  const [a1,b1]=P(0,-1.1,0),[a2,b2]=P(0,1.1,0);const y=$('yax');y.setAttribute('x1',a1);y.setAttribute('y1',b1);y.setAttribute('x2',a2);y.setAttribute('y2',b2)})();
+const NI=9,isoEl=[...Array(NI)].map(()=>mk('path',{fill:'#5fc8c0',stroke:'#5fc8c0','stroke-width':1.8,opacity:.8},$('iso')));
+const dI=[...Array(NI)].map((_,i)=>(i-(NI-1)/2)*.33);
+const W=2*Math.PI*1.1;
+// state of magnetisation at time t (protocol units)
+function mag(t){
+  if(t<5)return{z:1,xy:[],m:[0,0,1],trace:false,rf:''};
+  if(t<6.5){const a=Math.PI/2*ease((t-5)/1.5),f=W*(t-5);return{m:[Math.sin(a)*Math.cos(f),Math.sin(a)*Math.sin(f),Math.cos(a)],xy:[],trace:true,rf:'RF 90° pulse at 63.9 MHz'}}
+  if(t<11){const tau=t-6.5,f=W*(t-5),ph=dI.map(d=>f+d*tau),mz=1-Math.exp(-tau/2.6);
+    let sx=0,sy=0;ph.forEach(p=>{sx+=Math.cos(p);sy+=Math.sin(p)});sx/=NI;sy/=NI;const dec=Math.exp(-tau/6);
+    return{m:[sx*dec*Math.sqrt(1-mz*mz*.0),sy*dec,mz],xy:ph,len:.85*dec*(1-mz*.3),trace:false,rf:tau<1.2?'free precession → FID':'dephasing (T2) · regrowth (T1)'}}
+  const u=t<13.5?(t-11)/2.5:((t-13.5)/.55)%1;return echo(u,t)}
+function echo(u,t){const f=W*1.6*u*2.5;
+  if(u<.08){const a=Math.PI/2*u/.08;return{m:[Math.sin(a)*Math.cos(f),Math.sin(a)*Math.sin(f),Math.cos(a)],xy:[],rf:'90° pulse',sig:0}}
+  const k=9;let ph;
+  if(u<.36)ph=dI.map(d=>f+d*(u-.08)*k);
+  else ph=dI.map(d=>f-d*(.36-.08)*k+d*(u-.36)*k);
+  let sx=0,sy=0;ph.forEach(p=>{sx+=Math.cos(p);sy+=Math.sin(p)});sx/=NI;sy/=NI;
+  const rf=u<.36?'dephasing':u<.40?'180° pulse flips the fan':Math.abs(u-.64)<.06?'echo at TE: spins back in phase':'refocusing…';
+  return{m:[sx,sy,0],xy:ph,len:.85,rf}}
+// ---------- panel B: plots ----------
+const PX=t=>70+330*(t-5)/6;
+function plotPaths(t){let dz='',dxy='',de='';
+  for(let s=5;s<=Math.min(t,11);s+=.02){const x=PX(s).toFixed(1);let mz,mxy;
+    if(s<6.5){const a=Math.PI/2*ease((s-5)/1.5);mz=Math.cos(a);mxy=Math.sin(a)}else{const tau=s-6.5;mz=1-Math.exp(-tau/2.6);mxy=Math.exp(-tau/1.3)}
+    dz+=(dz?'L':'M')+x+' '+(560-80*mz).toFixed(1);dxy+=(dxy?'L':'M')+x+' '+(670-62*mxy*Math.cos(2*Math.PI*3*(s-5))).toFixed(1);de+=(de?'L':'M')+x+' '+(670-62*mxy).toFixed(1)}
+  $('pz').setAttribute('d',dz);$('pxy').setAttribute('d',dxy);$('pxe').setAttribute('d',de)}
+// ---------- panel B: sequence ----------
+const UX=u=>110+290*u;
+const sinc=(u,c,w,amp,base)=>{let d='';for(let s=c-w;s<=c+w;s+=.004){const x=(s-c)/w*3*Math.PI,v=x===0?1:Math.sin(x)/x;d+=(d?'L':'M')+UX(s).toFixed(1)+' '+(base-amp*v).toFixed(1)}return d};
+$('sRF').setAttribute('d',sinc(0,.08,.045,20,480).replace(/^M[^L]*/,m=>m)+' '+sinc(0,.36,.045,26,480));
+const trap=(a,b,h,base,r=.01)=>`M${UX(a)} ${base} L${UX(a+r)} ${base-h} L${UX(b-r)} ${base-h} L${UX(b)} ${base} Z`;
+$('sGs').setAttribute('d',trap(.03,.13,14,540)+trap(.135,.19,-9,540)+trap(.31,.41,14,540));
+$('sGf').setAttribute('d',trap(.19,.28,11,660)+trap(.52,.76,11,660));
+const lad=[];for(let k=-3;k<=3;k++)lad.push(mk('path',{d:trap(.19,.28,k*6,600),fill:'none',stroke:'#f2907e','stroke-width':1.5,opacity:.5},$('ladder')));
+(function(){let d='';for(let s=0;s<=1;s+=.002){let v=0;if(s>.1&&s<.26)v=Math.exp(-(s-.1)/.04)*Math.cos(2*Math.PI*45*s);v+=Math.exp(-(((s-.64)/.05)**2))*Math.cos(2*Math.PI*45*(s-.64));d+=(d?'L':'M')+UX(s).toFixed(1)+' '+(720-18*v).toFixed(1)}$('sSig').setAttribute('d',d)})();
+// ---------- misc ----------
+const envs=[0,1,2].map(()=>{const g=mk('g',{opacity:0},$('envs'));mk('rect',{x:-16,y:-11,width:32,height:22,rx:4,fill:'#0b0d0f',stroke:'#7ed6a0','stroke-width':2.5},g);mk('path',{d:'M-14 -8 L0 2 L14 -8',fill:'none',stroke:'#7ed6a0','stroke-width':2.5},g);return g});
+const kc=552,kcy=334,kr=RC*240/N;
+const circ=(cx,cy,r)=>`M${cx-r} ${cy} a${r} ${r} 0 1 0 ${2*r} 0 a${r} ${r} 0 1 0 ${-2*r} 0Z`;
+const MASKC='M432 214 H672 V454 H432 Z '+circ(kc,kcy,kr),MASKE=circ(kc,kcy,kr);
+
+const CARDS=[
+ {s:0,name:'HYDROGEN PROTONS',hex:'spins',c:C.t,desc:'Every hydrogen nucleus is a tiny spinning magnet.',rows:[['Source','water and fat: ≈ 63 % of the body\'s atoms'],['Each proton','a magnetic moment (spin)'],['No field','random directions → no net signal'],['Magnet','superconducting, 1.5 T or 3 T'],['Strength','≈ 30 000 × Earth\'s field (at 1.5 T)'],['Cooling','liquid helium, ≈ 4 K']]},
+ {s:2.5,name:'B₀ + LARMOR',hex:'f = γ·B₀',c:C.t,desc:'In B₀ the spins line up and precess at the Larmor frequency.',rows:[['Alignment','parallel or anti-parallel to B₀'],['Net M','tiny excess parallel (a few per million)'],['Precession','f = γ·B₀, γ/2π = 42.58 MHz/T'],['1.5 T','≈ 63.9 MHz'],['3 T','≈ 127.7 MHz'],['Net vector','M points along z (longitudinal)']]},
+ {s:5,name:'RF EXCITATION',hex:'90° pulse',c:C.y,desc:'An RF pulse at the Larmor frequency tips M into the xy plane.',rows:[['Resonance','RF must match the Larmor frequency'],['Flip angle','90° tips M fully into xy'],['Coherence','spins now precess in phase'],['Signal','rotating M induces a voltage in the coil'],['FID','free induction decay'],['Slice','G slice + RF bandwidth pick one slice']]},
+ {s:8,name:'RELAXATION',hex:'T1 · T2',c:C.g,desc:'Spins fan out (T2) while M slowly regrows along z (T1).',rows:[['T2','Mxy decays as e^(−t/T2): dephasing'],['T2*','T2 plus field inhomogeneity (faster)'],['T1','Mz recovers as 1 − e^(−t/T1)'],['White matter','T1 ≈ 600 ms · T2 ≈ 80 ms'],['Grey matter','T1 ≈ 950 ms · T2 ≈ 100 ms'],['CSF','T1 ≈ 4000 ms · T2 ≈ 2000 ms'],['Fat','T1 ≈ 260 ms · T2 ≈ 70 ms']]},
+ {s:11,name:'SPIN ECHO',hex:'90° – 180°',c:C.y,desc:'A 180° pulse flips the fan, so fast spins catch up with slow ones.',rows:[['90°','tips M into xy, spins start to fan out'],['180° at TE/2','mirrors every spin\'s phase'],['Echo at TE','spins re-align → signal peak'],['Cancels','static field errors (T2* → T2)'],['Repeat','every TR with a new phase step']]},
+ {s:13.5,name:'FREQUENCY ENCODING',hex:'x → frequency',c:C.r,desc:'With G freq on, every voxel precesses at a speed set by its x position.',rows:[['Each arrow','one voxel\'s transverse magnetisation'],['Arrow length','that voxel\'s signal (tissue, TR, TE)'],['G freq','field rises along x: faster on the right'],['Coil','only hears the SUM of all voxels'],['Fourier','splits the sum back into frequencies'],['Result','signal per column (a 1D projection)']]},
+ {s:18,name:'PHASE ENCODING',hex:'y → phase twist',c:C.r,desc:'Before each readout, G phase gives every row a different twist.',rows:[['Twist','row y gets extra phase 2π·ky·y / N'],['Each TR','a new twist (the next ky step)'],['Each readout','one line of k-space'],['Bars','column signals for this twist'],['All lines','a 2D FFT then separates the rows (y) too'],['So','every pixel = one voxel\'s signal']]},
+ {s:22.5,name:'SPATIAL ENCODING',hex:'gradients',c:C.r,desc:'Three gradient coils make position change the spins\' frequency and phase.',rows:[['G slice','selects one slice during RF'],['G phase','different step each TR (the ladder)'],['G freq','position ↔ frequency during readout'],['Each echo','= one line of k-space'],['Scan time','phase steps × TR × averages'],['Example','256 × 500 ms ≈ 2 min'],['Noise','gradients switching = the loud knocking']]},
+ {s:30,name:'K-SPACE',hex:'frequency domain',c:C.t,desc:'k-space holds spatial frequencies, not pixels.',rows:[['Centre only','contrast and brightness, but blurry'],['Edges only','fine detail and outlines'],['Every point','affects every pixel of the image'],['Fill order','line by line, centre-out, radial, spiral…'],['Shortcut','skip lines: parallel imaging, compressed sensing']]},
+ {s:34,name:'RECONSTRUCTION',hex:'2D inverse FFT',c:C.g,desc:'An inverse 2D Fourier transform turns full k-space into the image.',rows:[['Transform','inverse 2D FFT'],['Pixel','brightness = |signal| of that voxel'],['Output','magnitude image'],['Matrix','typically 256 × 256 or more'],['Coils','many receive coils combined'],['Modern','SENSE / GRAPPA, compressed sensing, deep learning']]},
+ {s:36.5,name:'CONTRAST',hex:'TR · TE',c:C.y,desc:'The same anatomy looks different depending on TR and TE.',rows:[['Signal','S = PD·(1 − e^(−TR/T1))·e^(−TE/T2)'],['T1-weighted','TR 500 · TE 15 ms: CSF dark, fat bright'],['T2-weighted','TR 4000 · TE 100 ms: CSF bright'],['PD-weighted','TR 3000 · TE 15 ms: proton density'],['Lesion','oedema stands out on T2'],['Also','FLAIR, DWI, contrast agents (gadolinium)']]},
+ {s:42.5,name:'DICOM MR',hex:'C-STORE',c:C.y,desc:'Each slice becomes an MR Image object and is sent to the PACS.',rows:[['(0008,0060)','Modality MR'],['(0008,0016)','MR Image Storage …5.1.4.1.1.4'],['(0018,0020)','Scanning sequence SE'],['(0018,0080)','Repetition time 500 *'],['(0018,0081)','Echo time 15 *'],['(0018,0084)','Imaging frequency 63.87 *'],['(0018,0087)','Magnetic field strength 1.5 *'],['Network','one C-STORE per slice']]},
+ {s:45,name:'DONE',hex:'spins → PACS',c:C.g,desc:'Align, excite, encode, reconstruct: no ionising radiation involved.',rows:[['Align','B₀ magnet'],['Excite','RF pulse at the Larmor frequency'],['Relax','T1 and T2 give the contrast'],['Encode','gradients fill k-space'],['Reconstruct','inverse 2D FFT'],['Loop','restarts']]}];
+const rowEls=[];for(let i=0;i<8;i++){const y=918+i*25;rowEls.push([mk('text',{x:62,y,'font-size':15,fill:'#7b808a'},$('rows')),mk('text',{x:236,y,'font-size':15.5,fill:C.ink,class:'m'},$('rows'))])}
+let lastCard=-1,lastK='',lastI='';
+const setK=u=>{if(u!==lastK){$('kimg').setAttribute('href',u);lastK=u}},setI=u=>{if(u!==lastI){$('img').setAttribute('href',u);lastI=u}};
+
+function renderOld(t,tr){
+  // panel A crossfade
+  const vA=1-cl((t-4.4)/.6),vV=cl((t-4.4)/.6);
+  $('pA').setAttribute('opacity',vA.toFixed(2));$('pV').setAttribute('opacity',vV.toFixed(2));
+  const b0=cl((t-1)/.6);['b0l','b0h','b0t'].forEach(i=>$(i).setAttribute('opacity',b0.toFixed(2)));
+  if(vA>0){const s=ease((t-1.2)/1.6);
+    spins.forEach(p=>{const up=p.down?Math.PI/2:-Math.PI/2,wob=.38*Math.sin(2*Math.PI*1.3*t+p.ph)*cl((t-2.5)/.5);
+      let a0=p.a0;while(a0-up>Math.PI)a0-=2*Math.PI;while(a0-up<-Math.PI)a0+=2*Math.PI;
+      const a=a0+(up+wob-a0)*s,L=15;p.el.setAttribute('d',arrowD(p.x-L*Math.cos(a),p.y-L*Math.sin(a),p.x+L*Math.cos(a),p.y+L*Math.sin(a),8))})}
+  $('aL').textContent=t<1?'hydrogen protons: random orientation':t<2.5?'B₀ on: spins align':t<5?'precessing at the Larmor frequency':t<11?'net magnetisation M of one voxel':'one voxel during the spin echo';
+  if(vV>0){const s=mag(t),m=s.m,[mx,my]=P(m[0],m[1],m[2]),[zx,zy]=P(0,0,m[2]);
+    $('mv').setAttribute('d',arrowD(O.x,O.y,mx,my,12));$('mlab').setAttribute('x',(mx+8).toFixed(1));$('mlab').setAttribute('y',(my-6).toFixed(1));
+    $('mz').setAttribute('x2',zx.toFixed(1));$('mz').setAttribute('y2',zy.toFixed(1));$('mz').setAttribute('opacity',m[2]>.02&&t>=5?1:0);
+    isoEl.forEach((e,i)=>{if(s.xy.length){const p=s.xy[i],[x,y]=P(s.len*Math.cos(p),s.len*Math.sin(p),0);e.setAttribute('d',arrowD(O.x,O.y,x,y,7));e.setAttribute('opacity',.85)}else e.setAttribute('opacity',0)});
+    if(s.trace){let d='';for(let q=5;q<=t;q+=.02){const a=Math.PI/2*ease((q-5)/1.5),f=W*(q-5),[x,y]=P(Math.sin(a)*Math.cos(f),Math.sin(a)*Math.sin(f),Math.cos(a));d+=(d?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}$('trace').setAttribute('d',d);$('trace').setAttribute('opacity',.5)}else $('trace').setAttribute('opacity',t<8?cl((8-t)/1.5)*.5:0);
+    $('rf').textContent=s.rf||'';}
+  // panel B
+  const vP=t>=5&&t<11?Math.min(cl((t-5)/.5),cl((11.4-t)/.4)):0,vS=cl((t-11)/.5);
+  $('pP').setAttribute('opacity',vP.toFixed(2));$('pS').setAttribute('opacity',vS.toFixed(2));
+  if(t>=5&&t<11.4)plotPaths(t);
+  if(vS>0){const u=t<13.5?(t-11)/2.5:((t-13.5)/.55)%1;$('ph').setAttribute('x1',UX(u).toFixed(1));$('ph').setAttribute('x2',UX(u).toFixed(1));
+    $('sigR').setAttribute('width',t<13.5?(290*u).toFixed(1):290);
+    const filled=cl((t-13.5)/7.5),step=t<13.5?3:Math.round(filled*6);
+    lad.forEach((l,i)=>{const on=t>=13.5&&t<21&&i===step;l.setAttribute('stroke',on?C.y:'#f2907e');l.setAttribute('opacity',on?1:.45);l.setAttribute('stroke-width',on?2.6:1.5)})}
+  // k-space
+  const filled=cl((t-13.5)/7.5);
+  let ci=0;if(t>=29.5&&t<31.5)ci=1;else if(t>=31.5&&t<33.5)ci=2;
+  setK(KU[ci]);
+  $('kR').setAttribute('height',(240*filled).toFixed(1));
+  $('kline').setAttribute('y1',(214+240*filled).toFixed(1));$('kline').setAttribute('y2',(214+240*filled).toFixed(1));$('kline').setAttribute('opacity',t>=13.5&&t<21?1:0);
+  $('kcnt').textContent=t>=13.5&&t<21?`line ${Math.round(filled*256)} / 256`:'';
+  const mask=t>=21&&t<23?MASKC:t>=23&&t<25?MASKE:'';$('kmask').setAttribute('d',mask);$('kmask').setAttribute('opacity',mask?.78:0);
+  $('kL').textContent=t>=21&&t<23?'k-space: keep only the centre':t>=23&&t<25?'k-space: keep only the edges':'k-space (spatial frequencies)';
+  // image
+  let im=null,il='image = inverse 2D FFT of k-space',sq='',sq2='';
+  if(t>=21&&t<23){im=CENU;il='centre of k-space only → contrast, no detail'}
+  else if(t>=23&&t<25){im=EDGU;il='edges of k-space only → outlines'}
+  else if(t>=25&&t<27.5){im=IU[0];il='full k-space → sharp image'}
+  else if(t>=27.5){const c=CON[ci];im=IU[ci];il=t<33.5?c[0].split('-')[0]+': '+c[3]:'DICOM MR slice';sq=c[0];sq2=`TR ${c[1]} ms · TE ${c[2]} ms`}
+  if(t>=13.5&&t<21){sq='T1 spin echo';sq2='TR 500 ms · TE 15 ms'}
+  if(im){setI(im);$('img').setAttribute('opacity',1)}else $('img').setAttribute('opacity',0);
+  $('noimg').textContent=im?'':'waiting for k-space…';$('iL').textContent=il;$('seq').textContent=sq;$('seq2').textContent=sq2;
+  $('frame').setAttribute('stroke',t>=33.5?C.y:t>=25?C.g:'#3a3e46');
+  $('ov').setAttribute('opacity',cl((t-33.7)/.6).toFixed(2));
+  $('pacs').setAttribute('opacity',cl((t-34.2)/.6).toFixed(2));
+  envs.forEach((g,i)=>{const p=(t-34.6-i*.45)/1.1;if(p>=0&&p<=1){const e=ease(p);g.setAttribute('transform',`translate(${(552+169*e).toFixed(1)} ${(620-32*e).toFixed(1)})`);g.setAttribute('opacity',(cl(p*6)*cl((1-p)*6)).toFixed(2))}else g.setAttribute('opacity',0)});
+  // card
+  let k=0;CARDS.forEach((c,i)=>{if(tr>=c.s)k=i});const cd=CARDS[k];
+  if(k!==lastCard){lastCard=k;$('cT').textContent=cd.name;$('cT').setAttribute('fill',cd.c);$('cH').textContent=cd.hex;$('cD').textContent=cd.desc;
+    rowEls.forEach(([a,b],i)=>{const r=cd.rows[i];a.textContent=r?r[0]:'';b.textContent=r?r[1]:''})}
+  rowEls.forEach(([a,b],i)=>{const o=cl((tr-cd.s-.15-i*.1)/.25).toFixed(2);a.setAttribute('opacity',o);b.setAttribute('opacity',o)});
+}
+
+// ---------- voxel grid: the bridge from spins to pixels ----------
+const G=8,GC=26,GX0=111,GY0=212,BS=N/G;
+const vox=[];let vmax=0;
+for(let gy=0;gy<G;gy++)for(let gx=0;gx<G;gx++){let s=0;for(let j=0;j<BS;j++)for(let i=0;i<BS;i++)s+=IM[0][(gy*BS+j)*N+gx*BS+i];s/=BS*BS;vox.push(s);if(s>vmax)vmax=s}
+const cellEl=[],arrEl=[];
+for(let gy=0;gy<G;gy++)for(let gx=0;gx<G;gx++){const x=GX0+gx*GC,y=GY0+gy*GC;
+  cellEl.push(mk('rect',{x:x+1,y:y+1,width:GC-2,height:GC-2,rx:3,fill:'#111317',stroke:'#26292e','stroke-width':1},$('grid')));
+  arrEl.push(mk('path',{fill:'#5fc8c0',stroke:'#5fc8c0','stroke-width':1.8,'stroke-linejoin':'round'},$('grid')))}
+const fx=gx=>.22+.16*gx; // visual precession speed per column (Hz)
+const colX=gx=>GX0+gx*GC+GC/2;
+const barEl=[...Array(G)].map((_,gx)=>{mk('line',{x1:colX(gx),x2:colX(gx),y1:596,y2:700},$('links'));return mk('rect',{x:colX(gx)-8,width:16,rx:2,fill:'#f5cf3a'},$('bars'))});
+const hyb=ky=>[...Array(G)].map((_,gx)=>{let re=0,im=0;for(let gy=0;gy<G;gy++){const a=2*Math.PI*ky*gy/G,v=vox[gy*G+gx];re+=v*Math.cos(a);im+=v*Math.sin(a)}return Math.hypot(re,im)});
+const HY=[0,1,2,3].map(hyb);const hmax=Math.max(...HY[0]);
+const twist=(ky,gy)=>2*Math.PI*ky*gy/G;
+function coilPath(ky,tauMax,TW){let d='';const n=160;let mx=0;const vals=[];
+  for(let q=0;q<=n;q++){const tau=TW*q/n;let re=0;for(let i=0;i<G*G;i++){const gx=i%G,gy=(i/G)|0;re+=vox[i]*Math.cos(2*Math.PI*fx(gx)*tau+twist(ky,gy))}vals.push(re)}
+  const S0=vox.reduce((a,b)=>a+b,0);
+  for(let q=0;q<=n;q++){const tau=TW*q/n;if(tau>tauMax)break;d+=(d?'L':'M')+(70+330*q/n).toFixed(1)+' '+(520-48*vals[q]/S0).toFixed(1)}return d}
+const krowEl=[0,1,2,3].map(ky=>mk('rect',{x:432,y:(214+(N/2+ky)*240/N-1).toFixed(1),width:240,height:3,fill:'#f5cf3a',opacity:0},$('krows')));
+function drawGrid(phaseFn,fill){for(let i=0;i<G*G;i++){const gx=i%G,gy=(i/G)|0,cx=colX(gx),cy=GY0+gy*GC+GC/2,L=11*vox[i]/vmax,a=phaseFn(gx,gy);
+    arrEl[i].setAttribute('d',L>1.2?arrowD(cx-L*Math.cos(a)*.15,cy-L*Math.sin(a)*.15,cx+L*Math.cos(a),cy+L*Math.sin(a),5.5):'');
+    const b=Math.round(17+fill*230*vox[i]/vmax);cellEl[i].setAttribute('fill',`rgb(${b},${b},${b})`)}}
+
+function render(pt){const tr=pt/K;
+  const t=tr<13.5?tr:tr>=22.5?tr-9:13.49;
+  renderOld(t,tr);
+  const gV=cl((tr-13.3)/.5);
+  $('pG').setAttribute('opacity',gV.toFixed(2));
+  if(tr>=13.3){$('pV').setAttribute('opacity',(1-gV).toFixed(2))}
+  const cV=tr>=13.5&&tr<22.5?Math.min(cl((tr-13.5)/.4),cl((22.5-tr)/.4)):0;
+  $('pC').setAttribute('opacity',cV.toFixed(2));
+  if(tr>=13.5&&tr<22.5)$('pS').setAttribute('opacity',(1-cV).toFixed(2));
+  krowEl.forEach(e=>e.setAttribute('opacity',0));$('krL').setAttribute('opacity',tr>=18&&tr<22.5?1:0);
+  if(tr<13.3)return;
+  let aL='',fill=0;
+  if(tr<18){const tau=cl(tr-13.8,0,4);
+    drawGrid((gx)=>-Math.PI/2+2*Math.PI*fx(gx)*tau,0);
+    $('coilS').setAttribute('d',coilPath(0,tau,4));
+    const bv=cl((tr-16.2)/.6);barEl.forEach((b,gx)=>{const h=95*HY[0][gx]/hmax*bv;b.setAttribute('y',(700-h).toFixed(1));b.setAttribute('height',h.toFixed(1));b.setAttribute('fill',C.y)});
+    $('cL2').textContent=bv>0?'Fourier transform of that signal:':'';$('cL3').textContent=bv>0?'signal in each column (same x as the grid)':'';$('cL4').textContent=bv>0?'frequency → x position':'';
+    aL=tau<.05?'G freq on: arrows start in phase':'every voxel spins at a speed set by its x'}
+  else if(tr<22.5){const st=Math.min(3,Math.floor((tr-18)/1.1)),w=tr-18-st*1.1,ramp=ease(w/.3),tau=cl((w-.3)/.75)*4;
+    drawGrid((gx,gy)=>-Math.PI/2+twist(st,gy)*ramp+2*Math.PI*fx(gx)*tau,0);
+    $('coilS').setAttribute('d',w>.3?coilPath(st,tau,4):'');
+    barEl.forEach((b,gx)=>{const h=95*HY[st][gx]/hmax;b.setAttribute('y',(700-h).toFixed(1));b.setAttribute('height',h.toFixed(1));b.setAttribute('fill',st?C.r:C.y)});
+    $('cL2').textContent=`phase step ky = ${st}: Fourier transform →`;$('cL3').textContent='column signals change with every twist';$('cL4').textContent=`→ k-space line ky = ${st}`;
+    krowEl.forEach((e,i)=>e.setAttribute('opacity',i<st||(i===st&&w>1)?1:i===st&&w>.3?.45:0));
+    aL=w<.3?`G phase: row y twisted by ky·y (ky = ${st})`:'readout: same x-speeds, new row twists'}
+  else if(tr<34){const fast=(tr*3)%4;drawGrid((gx,gy)=>-Math.PI/2+twist(Math.floor(tr*6)%8,gy)+2*Math.PI*fx(gx)*fast,0);
+    aL=tr<30?'one TR = one twist = one k-space line':'all twists recorded: k-space is full'}
+  else{fill=cl((tr-34)/1.2);drawGrid(()=>-Math.PI/2,fill);arrEl.forEach(a=>a.setAttribute('opacity',(1-fill).toFixed(2)));
+    aL='each voxel\'s signal → one pixel\'s brightness'}
+  if(tr<34)arrEl.forEach(a=>a.setAttribute('opacity',1));
+  $('aL').textContent=aL;
+}
+
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let t=reduce?19*K:0,playing=!reduce,speed=1,last=performance.now();
+const play=$('play'),scrub=$('scrub'),sp=$('sp');
+function setPlay(v){playing=v;play.textContent=v?'❚❚ Pause':'▶ Play';play.setAttribute('aria-label',v?'Pause':'Play')}
+setPlay(playing);
+play.addEventListener('click',()=>setPlay(!playing));
+scrub.addEventListener('input',()=>{t=+scrub.value;render(t)});
+sp.addEventListener('click',()=>{speed=speed===1?2:speed===2?.5:1;sp.textContent=speed+'×'});
+document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{t=+b.dataset.t*K;render(t);scrub.value=t}));
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='INPUT'){e.preventDefault();setPlay(!playing)}});
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){t+=dt*speed;if(t>T*K)t=0;scrub.value=t;render(t)}
+  requestAnimationFrame(loop)}
+render(t);scrub.value=t;requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

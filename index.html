@@ -1,0 +1,50 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mustafa Elattar · Animations</title><meta name="description" content="Animated explainers of medical imaging (X-ray, CT, MRI, ultrasound, mammography, digital pathology), DICOM and networking."><link rel="canonical" href="https://animations.melattar.com/"><meta property="og:title" content="Mustafa Elattar · Animations"><meta property="og:description" content="Animated explainers of medical imaging (X-ray, CT, MRI, ultrasound, mammography, digital pathology), DICOM and networking."><meta property="og:url" content="https://animations.melattar.com/"><meta property="og:image" content="https://animations.melattar.com/posters/ct.jpg"><meta property="og:site_name" content="Mustafa Elattar · Animations"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Mustafa Elattar · Animations"><meta name="twitter:description" content="Animated explainers of medical imaging (X-ray, CT, MRI, ultrasound, mammography, digital pathology), DICOM and networking."><meta name="twitter:image" content="https://animations.melattar.com/posters/ct.jpg"><meta property="og:type" content="website"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Ccircle cx='32' cy='32' r='14' fill='none' stroke='%23f5cf3a' stroke-width='6'/%3E%3C/svg%3E"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet"><style>
+:root{color-scheme:dark;--bg:#000;--card:#0b0c0e;--line:#26292e;--ink:#e9eaee;--dim:#8a8f99;--y:#f5cf3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+header.top{padding:56px 0 28px}
+h1{font-size:clamp(40px,6vw,68px);line-height:1.02;font-weight:800;color:var(--y);margin:0;letter-spacing:-1px}
+.lede{color:#b9bcc4;font-size:18px;max-width:62ch;margin:16px 0 0}
+.by{font:600 14px "JetBrains Mono",monospace;color:var(--dim);margin-top:18px}
+h2{font-size:22px;margin:48px 0 18px;color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:20px}
+.card{display:block;text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;transition:border-color .2s,transform .2s}
+.card:hover,.card:focus-visible{border-color:var(--y);transform:translateY(-2px);outline:none}
+.card img{display:block;width:100%;height:auto;aspect-ratio:760/1266;object-fit:cover;object-position:top;background:#08090a}
+.card .meta{padding:14px 16px 16px}
+.num{font:600 13px "JetBrains Mono",monospace;color:var(--y)}
+.card h3{margin:4px 0 2px;font-size:18px;line-height:1.2}
+.card p{margin:0;color:var(--dim);font-size:14px}
+footer{border-top:1px solid var(--line);margin-top:64px;padding:28px 0 40px;color:var(--dim);font-size:14px}
+footer b{color:var(--ink)}
+footer .site{font-family:"JetBrains Mono",monospace;color:var(--y)}
+/* clip page */
+.back{display:inline-block;margin-top:28px;color:var(--dim);text-decoration:none;font-weight:600}
+.back:hover{color:var(--y)}
+.clip{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:40px;align-items:start;padding:24px 0 0}
+video{width:100%;aspect-ratio:760/1266;background:#08090a;border:1px solid var(--line);border-radius:12px;display:block}
+.clip h1{font-size:clamp(34px,5vw,54px)}
+.sub{font-size:20px;color:var(--y);font-weight:700;margin:6px 0 0}
+.desc{color:#c9ccd3;font-size:17px;max-width:60ch}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0}
+.btn{font:600 15px Inter,sans-serif;color:var(--ink);background:#15171b;border:1px solid #3a3e46;border-radius:10px;min-height:44px;padding:0 16px;display:inline-flex;align-items:center;text-decoration:none;cursor:pointer}
+.btn:hover{border-color:#5a5f69}.btn[aria-pressed=true]{border-color:var(--y);color:var(--y)}
+.btn.primary{background:var(--y);color:#000;border-color:var(--y)}
+.btn:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+.facts{font:500 14px "JetBrains Mono",monospace;color:var(--dim)}
+.nav{display:flex;justify-content:space-between;gap:12px;margin-top:36px;flex-wrap:wrap}
+@media(max-width:760px){.clip{grid-template-columns:1fr}.clip video{max-width:420px;margin:0 auto}}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+</style></head><body>
+<main class="wrap">
+<header class="top">
+  <h1>Animations</h1>
+  <p class="lede">Short animated explainers of how medical images are acquired, built and moved: from X-ray tubes and MRI spins to DICOM associations and whole-slide pathology.</p>
+  <div class="by">Mustafa Elattar · 12 animations · each with an interactive version</div>
+</header>
+<h2>Networking & DICOM</h2><div class="grid"><a class="card" href="clips/tcp-connection/"><img src="posters/tcp-connection.jpg" alt="TCP Connection animation still" loading="lazy" width="760" height="1266"><div class="meta"><div class="num">01 · 40 s</div><h3>TCP Connection</h3><p>Transmission Control Protocol</p></div></a><a class="card" href="clips/dicom-tcp-connection/"><img src="posters/dicom-tcp-connection.jpg" alt="DICOM over TCP animation still" loading="lazy" width="760" height="1266"><div class="meta"><div class="num">02 · 40 s</div><h3>DICOM over TCP</h3><p>The connection under every DICOM message</p></div></a><a class="card" href="clips/dicom-c-echo/"><img src="posters/dicom-c-echo.jpg" alt="DICOM C-ECHO animation still" loading="lazy" width="760" height="1266"><div class="meta"><div class="num">03 · 32 s</div><h3>DICOM C-ECHO</h3><p>Verification: the DICOM ping</p></div></a><a class="card" href="clips/dicom-c-store/"><img src="posters/dicom-c-store.jpg" alt="DICOM C-STORE animation still" loading="lazy" width="760" height="1266"><div class="meta"><div class="num">04 · 40 s</div><h3>DICOM C-STORE</h3><p>Sending a dataset</p></div></a><a class="card" href="clips/dicom-query-retrieve/"><img src="posters/dicom-query-retrieve.jpg" alt="DICOM Query / Retrieve animation still" loading="lazy" width="760" height="1266"><div class="meta"><div class="num">05 · 50 s</div><h3>DICOM Query / Retrieve</h3><p>C-FIND, C-MOVE and C-STORE</p></div></a></div><h2>Imaging modalities</h2><div class="grid"><a class="card" href="clips/x-ray/"><img src="posters/x-ray.jpg" alt="X-ray Imaging animation still" loading="lazy" width="760" height="1266"><div class="meta"><div class="num">06 · 56 s</div><h3>X-ray Imaging</h3><p>Acquisition and construction</p></div></a><a class="card" href="clips/ct/"><img src="posters/ct.jpg" alt="CT Imaging animation still" loading="lazy" width="760" height="1266"><div class="meta"><div class="num">07 · 57 s</div><h3>CT Imaging</h3><p>Computed tomography</p></div></a><a class="card" href="clips/mri/"><img src="posters/mri.jpg" alt="MRI animation still" loading="lazy" width="760" height="1266"><div class="meta"><div class="num">08 · 66 s</div><h3>MRI</h3><p>Magnetic resonance imaging</p></div></a><a class="card" href="clips/ultrasound/"><img src="posters/ultrasound.jpg" alt="Ultrasound animation still" loading="lazy" width="760" height="1266"><div class="meta"><div class="num">09 · 46 s</div><h3>Ultrasound</h3><p>Sonography</p></div></a><a class="card" href="clips/mammography-tomosynthesis/"><img src="posters/mammography-tomosynthesis.jpg" alt="Mammography + Tomosynthesis animation still" loading="lazy" width="760" height="1266"><div class="meta"><div class="num">10 · 52 s</div><h3>Mammography + Tomosynthesis</h3><p>Digital breast tomosynthesis</p></div></a><a class="card" href="clips/mammography/"><img src="posters/mammography.jpg" alt="Digital Mammography animation still" loading="lazy" width="760" height="1266"><div class="meta"><div class="num">11 · 37 s</div><h3>Digital Mammography</h3><p>Full-field digital mammography</p></div></a><a class="card" href="clips/digital-pathology/"><img src="posters/digital-pathology.jpg" alt="Digital Pathology animation still" loading="lazy" width="760" height="1266"><div class="meta"><div class="num">12 · 47 s</div><h3>Digital Pathology</h3><p>Whole-slide imaging</p></div></a></div>
+</main>
+<footer><div class="wrap"><b>Mustafa Elattar</b> · <span class="site">animations.melattar.com</span><br>Animated explainers of medical imaging, DICOM and networking. Images in the animations are computed from simple models for teaching, not patient data.</div></footer>
+</body></html>

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital Mammography</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm technical explainer, same series as the X-ray, CT, MRI and ultrasound clips.
+   IDEA: in 2D everything along a ray stacks up; sweeping the tube makes objects at different heights shift by different amounts, so they can be pulled apart into slices.
+   PICTURE: tube, paddle, compressed breast and a-Se detector seen from the front; computed mammogram, projections and DBT slices.
+   COLOUR and TYPE: black field; yellow = X-rays / mass, teal = calcifications / detector, coral = compression, green = in focus. Inter + JetBrains Mono.
+   LAYOUT: geometry + shift plot left, image right, detail card below, credit footer. */
+:root{color-scheme:dark;--bg:#000;--ink:#e9eaee;--dim:#7b808a;--line:#3a3e46;--y:#f5cf3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 12px 32px}
+svg#stage{display:block;width:100%;height:auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button{font:600 15px Inter,sans-serif;color:var(--ink);background:#15171b;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#5a5f69}
+button:focus-visible,input:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+#play{min-width:96px}
+input[type=range]{flex:1 1 200px;accent-color:var(--y);height:44px}
+.note{color:var(--dim);font-size:13px;margin-top:12px}
+text{font-family:Inter,system-ui,sans-serif}
+.m{font-family:"JetBrains Mono",ui-monospace,monospace}
+</style>
+</head>
+<body>
+<main>
+<svg id="stage" viewBox="0 0 760 1266" role="img" aria-label="Animated diagram of digital mammography: low-kVp X-ray tube, breast compression, direct selenium detector, raw image processing to a presentation image, reading a mass and microcalcifications, and storage as DICOM MG.">
+  <defs>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <linearGradient id="fanG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5cf3a" stop-opacity=".25"/><stop offset="1" stop-color="#f5cf3a" stop-opacity=".05"/></linearGradient>
+    <clipPath id="brClip"><path id="brClipP"/></clipPath>
+  </defs>
+
+  <text x="380" y="86" text-anchor="middle" font-size="68" font-weight="800" fill="#f5cf3a" letter-spacing="-1">Mammography</text>
+  <text x="380" y="130" text-anchor="middle" font-size="30" font-weight="700" fill="#f5cf3a">(Full-Field Digital Mammography)</text>
+  <text x="380" y="170" text-anchor="middle" font-size="16" font-weight="600" fill="#b9bcc4" letter-spacing="4">COMPRESS · EXPOSE · PROCESS · READ</text>
+
+  <!-- geometry -->
+  <path id="arc" fill="none" stroke="#3a3e46" stroke-width="2" stroke-dasharray="4 6" opacity="0"/>
+  <g id="ghosts"></g>
+  <polygon id="fan" fill="url(#fanG)" opacity="0"/>
+  <line id="rayM" stroke="#f5cf3a" stroke-width="1.8" opacity="0"/>
+  <line id="rayC" stroke="#5fc8c0" stroke-width="1.8" opacity="0"/>
+  <g id="tube"><rect x="-26" y="-16" width="52" height="30" rx="8" fill="#2a2d33" stroke="#b9bcc4" stroke-width="2.5"/><circle id="focal" cx="0" cy="12" r="4.5" fill="#f5cf3a" filter="url(#glow)" opacity=".25"/></g>
+  <text id="tubeL" x="180" y="252" text-anchor="end" font-size="12" class="m" fill="#7b808a">W target · Rh filter *</text>
+  <text id="kvL" x="180" y="270" text-anchor="end" font-size="12" class="m" fill="#5c616b">28 kVp · 0.3 mm focus</text>
+  <!-- breast -->
+  <path id="breast" fill="#3a3329" stroke="#9a8f7a" stroke-width="2"/>
+  <g clip-path="url(#brClip)"><g id="gland"></g></g>
+  <g id="mass"></g><g id="calc"></g>
+  <line id="plane" x1="92" x2="338" stroke="#7ed6a0" stroke-width="2.5" stroke-dasharray="6 5" opacity="0"/>
+  <text id="planeL" x="342" font-size="12" class="m" fill="#7ed6a0"></text>
+  <!-- paddle -->
+  <g id="paddle"><rect x="84" y="-10" width="262" height="10" rx="3" fill="#2b4b4f" fill-opacity=".55" stroke="#f2907e" stroke-width="2"/><line x1="215" y1="-10" x2="215" y2="-60" stroke="#f2907e" stroke-width="3"/></g>
+  <text id="padL" font-size="12" class="m" fill="#f2907e" x="348"></text>
+  <!-- detector -->
+  <rect x="78" y="500" width="274" height="14" rx="3" fill="#0e2a28" stroke="#5fc8c0" stroke-width="2"/>
+  <text x="215" y="530" text-anchor="middle" font-size="12" class="m" fill="#5fc8c0">a-Se direct detector · 70 µm pixels *</text>
+  <circle id="shM" r="5" cy="507" fill="#f5cf3a" opacity="0"/><circle id="shC" r="5" cy="507" fill="#5fc8c0" opacity="0"/>
+  <text id="gL" x="215" y="214" text-anchor="middle" font-size="13" fill="#7b808a"></text>
+
+  <!-- bottom-left panel -->
+  <text id="bL" x="60" y="566" font-size="13" fill="#7b808a"></text>
+  <g id="steps" opacity="0"></g>
+  <g id="inset" opacity="0">
+    <rect x="60" y="588" width="170" height="170" rx="6" fill="#08090a" stroke="#5fc8c0" stroke-width="2"/>
+    <image id="insetI" x="60" y="588" width="170" height="170" preserveAspectRatio="none"/>
+    <rect x="60" y="588" width="170" height="170" rx="6" fill="none" stroke="#5fc8c0" stroke-width="2"/>
+    <text x="244" y="610" font-size="13" class="m" fill="#5fc8c0">× 3 magnified</text>
+    <text x="244" y="632" font-size="13" class="m" fill="#c9ccd3">fine, clustered</text>
+    <text x="244" y="654" font-size="13" class="m" fill="#c9ccd3">microcalcifications</text>
+    <text x="244" y="700" font-size="13" class="m" fill="#9a9ea8">density: C *</text>
+    <text x="244" y="722" font-size="13" class="m" fill="#9a9ea8">heterogeneously</text>
+    <text x="244" y="744" font-size="13" class="m" fill="#9a9ea8">dense</text>
+  </g>
+  <!-- image -->
+  <text id="iL" x="432" y="206" font-size="13" fill="#7b808a">image</text>
+  <rect x="432" y="214" width="240" height="300" rx="4" fill="#08090a" stroke="#3a3e46" stroke-width="2"/>
+  <text id="noimg" x="552" y="368" text-anchor="middle" font-size="14" fill="#5c616b">no exposure yet</text>
+  <image id="img" x="432" y="214" width="240" height="300" preserveAspectRatio="none" opacity="0"/>
+  <g id="ann" opacity="0"><circle id="annM" r="22" fill="none" stroke="#f5cf3a" stroke-width="2.5"/><rect id="annC" width="44" height="40" rx="6" fill="none" stroke="#5fc8c0" stroke-width="2.5"/>
+    <text id="annT" font-size="12" font-weight="700" class="m"></text></g>
+  <g id="ov" font-size="12" class="m" fill="#e9eaee" opacity="0">
+    <text x="440" y="230">HASSAN^MONA *</text><text x="664" y="230" text-anchor="end">L CC</text>
+    <text x="440" y="506" id="ovS">For Presentation</text><text x="664" y="506" text-anchor="end">MG</text>
+  </g>
+  
+  <rect id="frame" x="432" y="214" width="240" height="300" rx="4" fill="none" stroke="#3a3e46" stroke-width="2"/>
+  <text id="iSub" x="552" y="540" text-anchor="middle" font-size="15" font-weight="700" class="m" fill="#f5cf3a"></text>
+  <text id="iSub2" x="552" y="562" text-anchor="middle" font-size="13" class="m" fill="#9a9ea8"></text>
+  <g id="pacs" opacity="0" fill="none" stroke="#9a9ea8" stroke-width="2">
+    <rect x="696" y="330" width="50" height="16" rx="4"/><rect x="696" y="350" width="50" height="16" rx="4"/><rect x="696" y="370" width="50" height="16" rx="4"/>
+    <text x="721" y="404" text-anchor="middle" font-size="13" fill="#c9ccd3" stroke="none" font-weight="600">PACS</text>
+  </g>
+  <g id="envs"></g>
+
+  <!-- card -->
+  <rect x="36" y="812" width="688" height="384" rx="16" fill="#0b0c0e" stroke="#26292e" stroke-width="2"/>
+  <text id="cT" x="62" y="852" font-size="22" font-weight="700" class="m"></text>
+  <text id="cH" x="698" y="852" text-anchor="end" font-size="15" class="m" fill="#7b808a"></text>
+  <text id="cD" x="62" y="880" font-size="16" fill="#b9bcc4"></text>
+  <g id="rows"></g>
+
+  <g id="credit">
+    <line x1="230" y1="1220" x2="530" y2="1220" stroke="#26292e" stroke-width="2"/>
+    <text x="380" y="1250" text-anchor="middle" font-size="18"><tspan font-weight="700" fill="#e9eaee">Mustafa Elattar</tspan><tspan fill="#5c616b">  ·  </tspan><tspan class="m" font-weight="600" fill="#f5cf3a">animations.melattar.com</tspan></text>
+  </g>
+</svg>
+
+<div class="bar">
+  <button id="play" type="button" aria-label="Pause">❚❚ Pause</button>
+  <input id="scrub" type="range" min="0" max="37.1" step="any" value="0" aria-label="Timeline">
+  <button id="sp" type="button" aria-label="Playback speed">1×</button>
+</div>
+<div class="bar">
+  <button type="button" data-t="0">Why special</button>
+  <button type="button" data-t="2.5">Tube</button>
+  <button type="button" data-t="5.5">Compression</button>
+  <button type="button" data-t="8.5">Exposure</button>
+  <button type="button" data-t="12">Processing</button>
+  <button type="button" data-t="18">Reading</button>
+  <button type="button" data-t="22">DICOM</button>
+</div>
+<p class="note">The mammogram and every processing step are computed live from a simple breast model (glandular texture, a spiculated mass and microcalcifications), so they are illustrative, not patient images. Values marked * are samples; DICOM tags and SOP class UIDs are standard. Space toggles play.</p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const mk=(tag,at,parent)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(parent)parent.appendChild(e);return e};
+const K=1.4,T=26.5;
+const C={y:'#f5cf3a',g:'#7ed6a0',t:'#5fc8c0',r:'#f2907e',dim:'#8a8f99',dark:'#5c616b',ink:'#e9eaee'};
+const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const ease=p=>{p=cl(p);return p<.5?2*p*p:1-((-2*p+2)**2)/2};
+let seed=17;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const gauss=()=>{let a=0;for(let i=0;i<6;i++)a+=rnd();return (a-3)*1.41};
+
+// ---------- geometry (front view) ----------
+const DY=500,XC=215,ARC_R=225,ANG=[-20,-15,-10,-5,0,5,10,15,20];
+const OBJ={mass:{v:.62,h:.72},calc:{v:.30,h:.25}};
+const vx=v=>95+240*v;
+let paddleY=368;
+const domeTop=x=>DY-125*Math.sqrt(Math.max(0,1-((x-215)/122)**2));
+const topAt=x=>Math.max(paddleY,domeTop(x));
+function breastPath(){let d=`M93 ${DY}`;for(let x=93;x<=337;x+=4)d+=` L${x} ${Math.min(DY,topAt(x)).toFixed(1)}`;return d+` L337 ${DY} Z`}
+const objXY=o=>{const x=vx(o.v),top=topAt(x);return[x,DY-o.h*(DY-top)]};
+const glandEls=[...Array(16)].map(()=>({v:.12+.76*rnd(),h:.15+.7*rnd(),r:8+10*rnd(),el:mk('ellipse',{fill:'#c9b99a','fill-opacity':.28},$('gland'))}));
+const massG=mk('circle',{r:8,fill:'#f5cf3a'},$('mass'));
+const massS=[...Array(10)].map((_,i)=>mk('line',{stroke:'#f5cf3a','stroke-width':1.6},$('mass')));
+const calcD=[...Array(7)].map(()=>({dx:(rnd()-.5)*16,dy:(rnd()-.5)*8,el:mk('circle',{r:2.1,fill:'#5fc8c0'},$('calc'))}));
+const focalAt=a=>{const r=a*Math.PI/180;return[XC+ARC_R*Math.sin(r),DY-ARC_R*Math.cos(r)-6]};
+
+
+const shadow=(f,o)=>{const [ox,oy]=o;return f[0]+(ox-f[0])*(DY-f[1])/(oy-f[1])};
+
+// ---------- image model: layers ----------
+const W=160,H=200,NPIX=W*H;
+const LH=[.25,.5,.72]; // layer heights
+const inBreast=(u,v)=>(u/.86)**2+((v-.5)/.47)**2<1;
+const layers=LH.map(()=>new Float32Array(NPIX));
+function blob(arr,u0,v0,s,a){for(let j=0;j<H;j++){const v=j/H;if(Math.abs(v-v0)>3*s)continue;for(let i=0;i<W;i++){const u=i/W;if(Math.abs(u-u0)>3*s)continue;arr[j*W+i]+=a*Math.exp(-(((u-u0)**2+(v-v0)**2)/(2*s*s)))}}}
+layers.forEach((L,li)=>{for(let k=0;k<70;k++){let u=rnd()*.7,v=.12+rnd()*.76;if(!inBreast(u,v))continue;blob(L,u,v,.015+rnd()*.045,(.25+rnd()*.6)*(1.1-u))}
+  for(let k=0;k<400;k++){const u=rnd()*.8,v=.08+rnd()*.84;if(inBreast(u,v))blob(L,u,v,.006,.12*rnd())}});
+// dense tissue overlapping the mass in the other layers (masks it in 2D)
+blob(layers[0],.45,.60,.07,.6);blob(layers[1],.47,.64,.065,.5);
+// spiculated mass in the top layer
+blob(layers[2],.45,.62,.02,1.3);
+for(let s=0;s<14;s++){const a=s/14*6.283+rnd()*.3,len=.05+rnd()*.05;for(let q=0;q<1;q+=.04){const u=.45+Math.cos(a)*len*q,v=.62+Math.sin(a)*len*q*(W/H);const i=Math.round(u*W),j=Math.round(v*H);if(i>=0&&j>=0&&i<W&&j<H){layers[2][j*W+i]+=.4*(1-q);if(i+1<W)layers[2][j*W+i+1]+=.2*(1-q)}}}
+// microcalcifications in the bottom layer
+for(let k=0;k<9;k++){const u=.35+(rnd()-.5)*.06,v=.30+(rnd()-.5)*.05,i=Math.round(u*W),j=Math.round(v*H);for(const [di,dj] of[[0,0],[1,0],[0,1],[1,1]])layers[0][(j+dj)*W+i+di]+=2.2}
+const base=new Float32Array(NPIX),mask=new Uint8Array(NPIX);
+for(let j=0;j<H;j++)for(let i=0;i<W;i++){const u=i/W,v=j/H,r=(u/.86)**2+((v-.5)/.47)**2;if(r<1){mask[j*W+i]=1;base[j*W+i]=1.2*Math.sqrt(1-r)+.15}}
+const SPX=60*H/300; // shift scale in image px per unit tan*height
+function project(a){const out=new Float32Array(NPIX),tn=Math.tan(a*Math.PI/180);
+  layers.forEach((L,li)=>{const sh=tn*LH[li]*SPX*2.2;for(let j=0;j<H;j++){const js=j-sh,j0=Math.floor(js),f=js-j0;if(j0<0||j0>=H-1)continue;for(let i=0;i<W;i++)out[j*W+i]+=L[j0*W+i]*(1-f)+L[(j0+1)*W+i]*f}});
+  for(let i=0;i<NPIX;i++)out[i]=mask[i]?out[i]+base[i]+.03*gauss():0;return out}
+
+function blur2(a,sg){const r=Math.ceil(2*sg),k=[];let ks=0;for(let q=-r;q<=r;q++){const w=Math.exp(-q*q/(2*sg*sg));k.push(w);ks+=w}
+  const t1=new Float32Array(NPIX),o=new Float32Array(NPIX);
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){let acc=0;for(let q=-r;q<=r;q++){const ii=Math.min(W-1,Math.max(0,i+q));acc+=a[j*W+ii]*k[q+r]}t1[j*W+i]=acc/ks}
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){let acc=0;for(let q=-r;q<=r;q++){const jj=Math.min(H-1,Math.max(0,j+q));acc+=t1[jj*W+i]*k[q+r]}o[j*W+i]=acc/ks}return o}
+const P0=new Float32Array(NPIX);
+layers.forEach(L=>{for(let i=0;i<NPIX;i++)P0[i]+=L[i]});
+for(let i=0;i<NPIX;i++)P0[i]=mask[i]?P0[i]+base[i]+.03*gauss():0;
+const RAW=new Float32Array(NPIX),LOG=new Float32Array(NPIX),EQ=new Float32Array(NPIX),ENH=new Float32Array(NPIX);
+for(let i=0;i<NPIX;i++){RAW[i]=Math.exp(-.75*P0[i])*(1+.02*gauss());LOG[i]=mask[i]?-Math.log(Math.max(RAW[i],1e-4)):0;EQ[i]=mask[i]?LOG[i]-.75*base[i]+.75*1.0:0}
+const EB=blur2(EQ,5);for(let i=0;i<NPIX;i++)ENH[i]=mask[i]?EQ[i]+1.3*(EQ[i]-EB[i]):0;
+function urlR(a,lo,hi,useMask,gam=1){const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d'),im=cx.createImageData(W,H);
+  for(let i=0;i<NPIX;i++){const v=(useMask&&!mask[i])?0:Math.round(255*Math.pow(cl((a[i]-lo)/(hi-lo)),gam));im.data[4*i]=im.data[4*i+1]=im.data[4*i+2]=v;im.data[4*i+3]=255}
+  cx.putImageData(im,0,0);return cv.toDataURL()}
+const pr=(a,q)=>{const v=[];for(let i=0;i<NPIX;i++)if(mask[i])v.push(a[i]);v.sort((x,y)=>x-y);return v[Math.floor(q*(v.length-1))]};
+const IMG=[urlR(RAW,0,1,false),urlR(LOG,0,pr(LOG,.999),true),urlR(EQ,pr(EQ,.01),pr(EQ,.998),true),urlR(ENH,pr(ENH,.02),pr(ENH,.997),true,1.1)];
+const LUTI=(()=>{const lo=pr(ENH,.05),hi=pr(ENH,.997),c=(lo+hi)/2+.08*(hi-lo),w=(hi-lo)/6,o=new Float32Array(NPIX);for(let i=0;i<NPIX;i++)o[i]=mask[i]?1/(1+Math.exp(-(ENH[i]-c)/w)):0;return urlR(o,0,1,true)})();
+IMG.push(LUTI);
+// inset: calcs region x3
+(function(){const u0=.35,v0=.30,hw=Math.round(W*.09),hh=Math.round(H*.07),i0=Math.round(u0*W)-hw,j0=Math.round(v0*H)-hh,cw=2*hw,ch=2*hh;
+  const lo=pr(ENH,.05),hi=pr(ENH,.999);const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;const cx=cv.getContext('2d'),im=cx.createImageData(cw,ch);
+  for(let j=0;j<ch;j++)for(let i=0;i<cw;i++){const v=Math.round(255*cl((ENH[(j0+j)*W+i0+i]-lo)/(hi-lo))),p=4*(j*cw+i);im.data[p]=im.data[p+1]=im.data[p+2]=v;im.data[p+3]=255}
+  cx.putImageData(im,0,0);$('insetI').setAttribute('href',cv.toDataURL());$('insetI').style.imageRendering='pixelated'})();
+const STEPS=[[12,'Raw: For Processing'],[13.2,'Log transform −ln(I/I₀)'],[14.4,'Thickness equalisation'],[15.6,'Contrast enhancement'],[16.8,'LUT → For Presentation']];
+const stEls=STEPS.map(([s,n],i)=>{const y=600+i*32;return{c:mk('circle',{cx:70,cy:y-5,r:7,fill:'none','stroke-width':2.5,stroke:C.dark},$('steps')),tk:mk('path',{d:`M66 ${y-5} l3 3 l5 -6`,fill:'none',stroke:'#000','stroke-width':2.2,opacity:0},$('steps')),t:Object.assign(mk('text',{x:86,y,'font-size':15,fill:C.dark},$('steps')),{textContent:n})}});
+const envs=[0,1,2].map(()=>{const g=mk('g',{opacity:0},$('envs'));mk('rect',{x:-16,y:-11,width:32,height:22,rx:4,fill:'#0b0d0f',stroke:'#7ed6a0','stroke-width':2.5},g);mk('path',{d:'M-14 -8 L0 2 L14 -8',fill:'none',stroke:'#7ed6a0','stroke-width':2.5},g);return g});
+
+const CARDS=[
+ {s:0,name:'WHY MAMMOGRAPHY IS SPECIAL',hex:'soft tissue',c:C.y,desc:'Fat, glandular tissue and cancer differ only slightly in X-ray attenuation.',rows:[['Challenge','tiny contrast differences between soft tissues'],['Targets','masses, architectural distortion'],['Smallest','microcalcifications ≈ 0.1–0.5 mm'],['So we need','low energy, high resolution, low dose'],['Use','screening and diagnostic imaging']]},
+ {s:2.5,name:'LOW-ENERGY TUBE',hex:'25–35 kVp',c:C.y,desc:'Low-energy X-rays maximise contrast between soft tissues.',rows:[['kVp','≈ 25–35 kV (vs 120 kV for a chest X-ray)'],['Targets','molybdenum, rhodium or tungsten'],['Filters','Mo, Rh, Ag, Al: shape the spectrum'],['Mo lines','17.5 and 19.6 keV characteristic X-rays'],['Focal spot','0.3 mm (0.1 mm for magnification)'],['Window','beryllium, lets soft X-rays out']]},
+ {s:5.5,name:'COMPRESSION',hex:'paddle',c:C.r,desc:'The paddle flattens and spreads the breast to an even thickness.',rows:[['Thinner','less dose and less scatter'],['Even','more uniform exposure'],['Still','no motion blur'],['Spreads','overlapping tissue apart'],['Force','typically ≈ 50–200 N'],['Thickness','≈ 4–6 cm, recorded in DICOM']]},
+ {s:8.5,name:'EXPOSURE',hex:'FFDM',c:C.t,desc:'One projection: every ray adds up all the tissue along its path.',rows:[['Detector','amorphous selenium: X-ray → charge directly'],['Pixels','≈ 50–100 µm'],['AEC','automatic exposure control sets mAs'],['Grid','reduces scatter under the breast'],['Dose','≈ 1–2 mGy mean glandular dose per view'],['Views','CC + MLO per breast: 4 images']]},
+ {s:12,name:'IMAGE PROCESSING',hex:'raw → presentation',c:C.t,desc:'The raw detector image is processed into what the radiologist reads.',rows:[['Raw','bright where many photons arrived'],['Log','−ln(I/I₀): dense tissue becomes white'],['Equalisation','corrects thinning near the skin line'],['Enhancement','boosts fine detail and edges'],['LUT','maps values to display grey levels'],['Both kept','For Processing (CAD/AI) and For Presentation']]},
+ {s:18,name:'READING THE MAMMOGRAM',hex:'BI-RADS',c:C.y,desc:'The radiologist looks for masses, calcifications and asymmetries.',rows:[['Spiculated mass','irregular, radiating margins: suspicious'],['Microcalcifications','fine, clustered: may need biopsy'],['Density','A (fatty) to D (extremely dense)'],['Dense breasts','can hide lesions on 2D'],['Report','BI-RADS category 0–6'],['Next','ultrasound, MRI, tomosynthesis or biopsy'],['AI','CAD and AI triage are common']]},
+ {s:22,name:'DICOM MG',hex:'C-STORE',c:C.y,desc:'Each view is stored as a DICOM mammography image and sent to the PACS.',rows:[['(0008,0060)','Modality MG'],['For Presentation','1.2.840.10008.5.1.4.1.1.1.2'],['For Processing','1.2.840.10008.5.1.4.1.1.1.2.1'],['(0020,0062)','Image laterality L'],['(0018,5101)','View position CC'],['(0018,11A0)','Body part thickness 52 *'],['(0018,11A2)','Compression force 120 *'],['(0040,0316)','Organ dose 1.4 *']]},
+ {s:24.5,name:'DONE',hex:'tube → PACS',c:C.g,desc:'Compress, expose, process, read: a low-dose, high-detail breast image.',rows:[['Tube','low kVp for soft-tissue contrast'],['Compression','thin, even, still'],['Detector','direct a-Se, fine pixels'],['Processing','raw → presentation'],['Store','DICOM MG → PACS']]}];
+const rowEls=[];for(let i=0;i<8;i++){const y=918+i*25;rowEls.push([mk('text',{x:62,y,'font-size':15,fill:'#7b808a'},$('rows')),mk('text',{x:236,y,'font-size':15.5,fill:C.ink,class:'m'},$('rows'))])}
+let lastCard=-1,lastImg='';
+const setImg=u=>{if(u!==lastImg){$('img').setAttribute('href',u);lastImg=u}};
+const vis=(t,a,b)=>t<a||t>b?0:Math.min(cl((t-a)/.35),cl((b-t)/.35));
+
+function render(pt){const t=pt/K;
+  paddleY=368+45*ease((t-5.8)/2);if(t<5.5)paddleY=368;
+  $('paddle').setAttribute('transform',`translate(0 ${paddleY.toFixed(1)})`);
+  $('padL').setAttribute('y',(paddleY-6).toFixed(1));$('padL').textContent=t>=5.5?'paddle':'';
+  const bp=breastPath();$('breast').setAttribute('d',bp);$('brClipP').setAttribute('d',bp);
+  glandEls.forEach(g=>{const x=vx(g.v),top=topAt(x),y=DY-g.h*(DY-top);g.el.setAttribute('cx',x.toFixed(1));g.el.setAttribute('cy',y.toFixed(1));g.el.setAttribute('rx',g.r);g.el.setAttribute('ry',(g.r*(DY-top)/90).toFixed(1))});
+  const mXY=objXY(OBJ.mass),cXY=objXY(OBJ.calc);
+  massG.setAttribute('cx',mXY[0]);massG.setAttribute('cy',mXY[1].toFixed(1));
+  massS.forEach((l,i)=>{const a=i/10*6.283;l.setAttribute('x1',mXY[0]);l.setAttribute('y1',mXY[1].toFixed(1));l.setAttribute('x2',(mXY[0]+15*Math.cos(a)).toFixed(1));l.setAttribute('y2',(mXY[1]+10*Math.sin(a)).toFixed(1))});
+  calcD.forEach(c=>{c.el.setAttribute('cx',(cXY[0]+c.dx).toFixed(1));c.el.setAttribute('cy',(cXY[1]+c.dy).toFixed(1))});
+  const expo=t>=8.5&&t<10.5,F=focalAt(0);
+  $('tube').setAttribute('transform',`translate(${F[0].toFixed(1)} ${(F[1]-12).toFixed(1)})`);
+  $('focal').setAttribute('opacity',expo?1:.25);
+  $('fan').setAttribute('points',`${F[0].toFixed(1)},${F[1].toFixed(1)} 350,${DY} 80,${DY}`);$('fan').setAttribute('opacity',expo?1:0);
+  const showRays=t>=9&&t<12;
+  [['rayM',mXY,'shM'],['rayC',cXY,'shC']].forEach(([id,o,sh])=>{const s=shadow(F,o),e=$(id);e.setAttribute('x1',F[0]);e.setAttribute('y1',F[1]);e.setAttribute('x2',s);e.setAttribute('y2',DY);e.setAttribute('opacity',showRays?.9:0);$(sh).setAttribute('cx',s.toFixed(1));$(sh).setAttribute('opacity',showRays?1:0)});
+  $('tubeL').setAttribute('fill',t>=2.5&&t<5.5?C.y:'#7b808a');$('kvL').setAttribute('fill',t>=2.5&&t<5.5?C.y:'#5c616b');
+  $('gL').textContent=t<2.5?'front view: tube above, breast on the detector':t<5.5?'X-ray tube: low kVp for soft-tissue contrast':t<8.5?'compression: even, thin, still':t<12?'each ray sums all tissue on its path':t<18?'processing the detector image':t<22?'reading the findings':'';
+  // bottom panels
+  $('steps').setAttribute('opacity',vis(t,12,18).toFixed(2));
+  let si=-1;STEPS.forEach(([s],i)=>{if(t>=s)si=i});
+  stEls.forEach((s,i)=>{const done=i<si,on=i===si;s.c.setAttribute('stroke',done?C.g:on?C.y:C.dark);s.c.setAttribute('fill',done?C.g:on?C.y:'none');s.tk.setAttribute('opacity',done?1:0);s.t.setAttribute('fill',on?C.ink:done?'#b9bcc4':C.dark);s.t.setAttribute('font-weight',on?700:500)});
+  $('inset').setAttribute('opacity',vis(t,20,22).toFixed(2));
+  $('bL').textContent=t>=12&&t<18?'processing chain':t>=20&&t<22?'calcification cluster':'';
+  // image
+  let im=null,il='image',sub='',sub2='';
+  if(t>=10.2&&t<12){im=IMG[0];il='raw detector image';sub='straight off the detector'}
+  else if(t>=12&&t<18){const k=Math.max(0,si);im=IMG[k];il=STEPS[k][1];sub=['bright = many photons','dense tissue now white','skin line evened out','detail boosted','ready to read'][k]}
+  else if(t>=18){im=IMG[4];il=t<22?'For Presentation (L CC)':'DICOM MG';sub=t<20?'spiculated mass':t<22?'microcalcifications':''}
+  if(im){setImg(im);$('img').setAttribute('opacity',1)}else $('img').setAttribute('opacity',0);
+  $('noimg').textContent=im?'':(t<8.5?'no exposure yet':'reading out the detector…');
+  $('iL').textContent=il;$('iSub').textContent=sub;$('iSub2').textContent=sub2;
+  $('frame').setAttribute('stroke',t>=22?C.y:t>=16.8?C.g:'#3a3e46');
+  const av=vis(t,18,22);$('ann').setAttribute('opacity',av.toFixed(2));
+  const mx=432+.45*240,my=214+.62*300,cx=432+.35*240,cy=214+.30*300,showC=t>=20;
+  $('annM').setAttribute('cx',mx);$('annM').setAttribute('cy',my);$('annC').setAttribute('x',cx-22);$('annC').setAttribute('y',cy-20);
+  $('annM').setAttribute('opacity',showC?0:1);$('annC').setAttribute('opacity',showC?1:0);
+  const at=$('annT');at.textContent=showC?'microcalcifications':'spiculated mass';at.setAttribute('fill',showC?C.t:C.y);at.setAttribute('text-anchor',showC?'start':'middle');at.setAttribute('x',showC?cx-22:mx);at.setAttribute('y',showC?cy-26:my+40);
+  $('ov').setAttribute('opacity',cl((t-22.2)/.6).toFixed(2));
+  $('pacs').setAttribute('opacity',cl((t-22.6)/.6).toFixed(2));
+  envs.forEach((g,i)=>{const p=(t-23-i*.45)/1.1;if(p>=0&&p<=1){const e=ease(p);g.setAttribute('transform',`translate(${(552+169*e).toFixed(1)} ${(380-14*e).toFixed(1)})`);g.setAttribute('opacity',(cl(p*6)*cl((1-p)*6)).toFixed(2))}else g.setAttribute('opacity',0)});
+  let k=0;CARDS.forEach((c,i)=>{if(t>=c.s)k=i});const cd=CARDS[k];
+  if(k!==lastCard){lastCard=k;$('cT').textContent=cd.name;$('cT').setAttribute('fill',cd.c);$('cH').textContent=cd.hex;$('cD').textContent=cd.desc;
+    rowEls.forEach(([a,b],i)=>{const r=cd.rows[i];a.textContent=r?r[0]:'';b.textContent=r?r[1]:''})}
+  rowEls.forEach(([a,b],i)=>{const o=cl((t-cd.s-.15-i*.1)/.25).toFixed(2);a.setAttribute('opacity',o);b.setAttribute('opacity',o)});
+}
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let t=reduce?18.5*K:0,playing=!reduce,speed=1,last=performance.now();
+const play=$('play'),scrub=$('scrub'),sp=$('sp');
+function setPlay(v){playing=v;play.textContent=v?'❚❚ Pause':'▶ Play';play.setAttribute('aria-label',v?'Pause':'Play')}
+setPlay(playing);
+play.addEventListener('click',()=>setPlay(!playing));
+scrub.addEventListener('input',()=>{t=+scrub.value;render(t)});
+sp.addEventListener('click',()=>{speed=speed===1?2:speed===2?.5:1;sp.textContent=speed+'×'});
+document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{t=+b.dataset.t*K;render(t);scrub.value=t}));
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='INPUT'){e.preventDefault();setPlay(!playing)}});
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){t+=dt*speed;if(t>T*K)t=0;scrub.value=t;render(t)}
+  requestAnimationFrame(loop)}
+render(t);scrub.value=t;requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
